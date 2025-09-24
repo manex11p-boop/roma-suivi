@@ -1,0 +1,12 @@
+﻿.venv/
+__pycache__/
+build/
+dist/
+*.spec
+*.pyc
+roma.db
+last_error.log
+*.bak
+*backup*.py
+.env
+login-hero.*
