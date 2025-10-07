@@ -1,0 +1,52 @@
+"""Interface de stockage pour ROMA Suivi."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Dict, Iterable, List, Optional
+
+from ..models.shipment import Shipment
+from ..models.user import User
+
+
+class DataStoreBase(ABC):
+    """Contrat des opérations de persistance."""
+
+    @abstractmethod
+    def connect(self) -> None:
+        """Initialise la connexion et crée le schéma au besoin."""
+
+    @abstractmethod
+    def list_shipments(self, filters: Optional[Dict[str, str]] = None) -> List[Shipment]:
+        """Retourne les envois disponibles."""
+
+    @abstractmethod
+    def get_shipment(self, shipment_id: str) -> Optional[Shipment]:
+        """Récupère un envoi spécifique."""
+
+    @abstractmethod
+    def upsert_shipment(self, shipment: Shipment) -> Shipment:
+        """Crée ou met à jour un envoi."""
+
+    @abstractmethod
+    def delete_shipment(self, shipment_id: str) -> None:
+        """Supprime un envoi."""
+
+    @abstractmethod
+    def list_users(self) -> List[User]:
+        """Retourne la liste des utilisateurs."""
+
+    @abstractmethod
+    def log_audit(self, objet: str, objet_id: str, action: str, par_user: str, details: Dict) -> None:
+        """Enregistre une trace d'audit."""
+
+    @abstractmethod
+    def sync_changes(self, payloads: Iterable[Dict]) -> None:
+        """Applique une liste de mutations reçues du serveur."""
+
+    # Méthodes spécifiques au stockage local (file de mutations)
+    def queue_mutation(self, mutation: Dict) -> None:  # pragma: no cover - optionnel
+        raise NotImplementedError
+
+    def fetch_mutations(self) -> List[Dict]:  # pragma: no cover - optionnel
+        raise NotImplementedError
