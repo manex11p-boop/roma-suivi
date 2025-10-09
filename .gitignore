@@ -4,20 +4,19 @@ __pycache__/
 *.pyc
 
 # VS Code
-.vscode/
-
-# Build
-dist/
-build/
-
-# Local data & DB
-data/*.json
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
 *.db
-
-# Secrets
+*.bak
+*.zip
+*.egg-info/
 .env
 .env.*
-supabase/.temp/
-
-# backups
-backup/
+.envrc
+dist/
+build/
+.DS_Store
+romalogistics/.venv/

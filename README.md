@@ -169,11 +169,21 @@ Un script `scripts/package\_app.ps1` utilise PyInstaller pour produire un exécu
 
 \- `samples/` : exemples de modèles d'import/export.
 
-\- `scripts/` : scripts PowerShell d'initialisation et réparation.
+ROMA Suivi — Cleaned snapshot
 
-\- `tests/` : tests unitaires (pytest).
+This is a cleaned copy of the ROMA Suivi project intended for sharing and GitHub.
+It excludes virtual environments, compiled Python files and local database dumps.
 
+How to run (quick):
+- Create a virtualenv: python -m venv .venv
+- Activate: .venv\\Scripts\\activate
+- Install: pip install -r requirements.txt
+- Run: .venv\\Scripts\\python main_app.py
 
+Files removed from this snapshot:
+- virtual environments (.venv, venv)
+- __pycache__ folders and .pyc files
+- roma.db and local backups
 
-\## Fonctionnalités restantes
+If you'd like me to initialize a git repository for this cleaned copy and create a branch ready to push to GitHub, tell me and I'll proceed.
 
