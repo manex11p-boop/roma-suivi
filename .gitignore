@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# VS Code
+.vscode/
+
+# Build
+dist/
+build/
+
+# Local data & DB
+data/*.json
+*.db
+
+# Secrets
+.env
+.env.*
+supabase/.temp/
+
+# backups
+backup/

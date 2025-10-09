@@ -1,0 +1,11 @@
+PyQt5>=5.15
+matplotlib>=3.8
+reportlab>=4.0
+xlsxwriter>=3.2
+PyQt5==5.15.9
+python-dotenv==1.0.0
+PyYAML==6.0.1
+supabase==2.3.5
+openpyxl==3.1.2
+reportlab==4.0.4
+pytest==7.4.4

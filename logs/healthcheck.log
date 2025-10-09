@@ -1,0 +1,6 @@
+2025-10-07T09:12:29  ---- Démarrage réparation ----
+2025-10-07T09:12:30  .env OK. ROMA_DATASTORE=supabase
+2025-10-07T09:12:30  ATTENTION: SUPABASE_URL vide
+2025-10-07T09:12:30  ATTENTION: SUPABASE_ANON_KEY vide
+2025-10-07T09:12:30  Supabase: URL non défini ? test ignoré
+2025-10-07T09:12:30  ---- Fin réparation ----
