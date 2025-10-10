@@ -1610,7 +1610,16 @@ class MainWindow(QMainWindow):
                 delta = drec - denv; r[idx["delai"]] = f"{delta.days}j {int(delta.seconds/3600)}h"
             except Exception: r[idx["delai"]] = ""
             for j, val in enumerate(r):
-                it = QTableWidgetItem(str(val)); it.setFlags(it.flags() ^ Qt.ItemIsEditable); self.table.setItem(i, j, it)
+                it = QTableWidgetItem(str(val))
+                it.setFlags(it.flags() ^ Qt.ItemIsEditable)
+                # store the internal id (r[idx['id']]) on the row's first column item using UserRole
+                if j == 0:
+                    try:
+                        it.setData(Qt.UserRole, r[idx["id"]])
+                    except Exception:
+                        # fallback: no id available
+                        it.setData(Qt.UserRole, None)
+                self.table.setItem(i, j, it)
 
             statut = str(r[idx["statut"]]).lower(); ecart = safe_int(r[idx["ecart"]],0); poids = to_float(r[idx["poids"]],0.0); cout = to_float(r[idx["cout"]],0.0)
             cost_per_kg = (cout/poids) if poids>0 else 0.0
@@ -1636,7 +1645,12 @@ class MainWindow(QMainWindow):
     def _mark_received(self):
         row = self.table.currentRow()
         if row<0: QMessageBox.information(self, "Sélection", "Choisis une ligne."); return
-        envoi_id = self.table.item(row,0).text()
+        # read stored envoi id from the first column's UserRole data instead of the visible text
+        first_item = self.table.item(row, 0)
+        envoi_id = first_item.data(Qt.UserRole) if first_item is not None else None
+        if not envoi_id:
+            # fallback to visible text if data wasn't set
+            envoi_id = first_item.text() if first_item is not None else None
         qrec, ok = QInputDialog.getInt(self, "Qté reçue", "Entrez la quantité reçue :", 0, 0)
         if not ok: return
         etat, ok = QInputDialog.getItem(self, "État de réception", "État :", ["Conforme","Incomplet","Endommagé"], 0, False)
@@ -1671,7 +1685,10 @@ class MainWindow(QMainWindow):
     def _delete_envoi(self):
         row = self.table.currentRow()
         if row<0: QMessageBox.information(self, "Sélection", "Choisis une ligne."); return
-        envoi_id = self.table.item(row,0).text()
+        first_item = self.table.item(row, 0)
+        envoi_id = first_item.data(Qt.UserRole) if first_item is not None else None
+        if not envoi_id:
+            envoi_id = first_item.text() if first_item is not None else None
         # Use the user-facing Référence in confirmation dialogs instead of
         # the internal id so users don't interact with server UUIDs.
         try:
@@ -1706,6 +1723,7 @@ class MainWindow(QMainWindow):
         try:
             # Remove the ID column from exports (first column)
             if headers and len(headers) > 0:
+                # strip internal ID (first column) from exported headers/rows
                 headers_out = headers[1:]
                 rows_out = [r[1:] for r in rows]
             else:
@@ -1729,6 +1747,7 @@ class MainWindow(QMainWindow):
         try:
             # Remove ID column from PDF export as well
             if headers and len(headers) > 0:
+                # PDF: remove internal ID
                 headers_out = headers[1:]
                 rows_out = [r[1:] for r in rows]
             else:

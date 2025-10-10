@@ -672,6 +672,11 @@ class MainWindow(QMainWindow):
             if ok: data.append(r)
 
         self.table.setColumnCount(len(headers)); self.table.setHorizontalHeaderLabels(headers)
+        try:
+            if self.table.columnCount() > 0:
+                self.table.setColumnHidden(0, True)
+        except Exception:
+            pass
         self.table.setRowCount(len(data)); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.table.verticalHeader().setVisible(False)
         self.table.setStyleSheet(self.table.styleSheet()+" QTableWidget::item{padding:6px;}")
 
@@ -682,7 +687,13 @@ class MainWindow(QMainWindow):
                 delta = drec - denv; r[idx["delai"]] = f"{delta.days}j {int(delta.seconds/3600)}h"
             except Exception: r[idx["delai"]] = ""
             for j, val in enumerate(r):
-                it = QTableWidgetItem(str(val)); it.setFlags(it.flags() ^ Qt.ItemIsEditable); self.table.setItem(i, j, it)
+                it = QTableWidgetItem(str(val)); it.setFlags(it.flags() ^ Qt.ItemIsEditable)
+                if j == 0:
+                    try:
+                        it.setData(Qt.UserRole, r[idx["id"]])
+                    except Exception:
+                        it.setData(Qt.UserRole, None)
+                self.table.setItem(i, j, it)
 
             statut = str(r[idx["statut"]]).lower(); ecart = safe_int(r[idx["ecart"]],0); poids = to_float(r[idx["poids"]],0.0); cout = to_float(r[idx["cout"]],0.0)
             cost_per_kg = (cout/poids) if poids>0 else 0.0
@@ -708,7 +719,10 @@ class MainWindow(QMainWindow):
     def _mark_received(self):
         row = self.table.currentRow()
         if row<0: QMessageBox.information(self, "Sélection", "Choisis une ligne."); return
-        envoi_id = self.table.item(row,0).text()
+        first_item = self.table.item(row, 0)
+        envoi_id = first_item.data(Qt.UserRole) if first_item is not None else None
+        if not envoi_id:
+            envoi_id = first_item.text() if first_item is not None else None
         qrec, ok = QInputDialog.getInt(self, "Qté reçue", "Entrez la quantité reçue :", 0, 0)
         if not ok: return
         etat, ok = QInputDialog.getItem(self, "État de réception", "État :", ["Conforme","Incomplet","Endommagé"], 0, False)
@@ -731,7 +745,10 @@ class MainWindow(QMainWindow):
     def _delete_envoi(self):
         row = self.table.currentRow()
         if row<0: QMessageBox.information(self, "Sélection", "Choisis une ligne."); return
-        envoi_id = self.table.item(row,0).text()
+        first_item = self.table.item(row, 0)
+        envoi_id = first_item.data(Qt.UserRole) if first_item is not None else None
+        if not envoi_id:
+            envoi_id = first_item.text() if first_item is not None else None
         if QMessageBox.question(self, "Confirmer", f"Supprimer {envoi_id} ?") != QMessageBox.Yes: return
         ok, err = self.fb.delete_envoi(envoi_id)
         if not ok: QMessageBox.critical(self, "Erreur", f"Suppression impossible: {err}")
@@ -743,7 +760,12 @@ class MainWindow(QMainWindow):
         rows, headers = self.fb.get_all_envois()
         try:
             with open(path, "w", newline="", encoding="utf-8") as f:
-                wr = csv.writer(f); wr.writerow(headers); [wr.writerow(r) for r in rows]
+                wr = csv.writer(f)
+                if headers and len(headers) > 0:
+                    wr.writerow(headers[1:])
+                    [wr.writerow(r[1:]) for r in rows]
+                else:
+                    wr.writerow(headers); [wr.writerow(r) for r in rows]
             QMessageBox.information(self, "OK", f"Exporté vers:\n{path}")
         except Exception as e:
             QMessageBox.critical(self, "Erreur", str(e))
@@ -754,7 +776,12 @@ class MainWindow(QMainWindow):
         rows, headers = self.fb.get_all_envois()
         try:
             doc = SimpleDocTemplate(path, pagesize=letter); story = [Spacer(1,12)]
-            data = [headers] + rows; table = Table(data)
+            # build table data without internal ID column
+            if headers and len(headers) > 0:
+                data = [headers[1:]] + [r[1:] for r in rows]
+            else:
+                data = [headers] + rows
+            table = Table(data)
             table.setStyle(TableStyle([
                 ('BACKGROUND',(0,0),(-1,0), colors.HexColor("#2563FF")),
                 ('TEXTCOLOR',(0,0),(-1,0), colors.white),

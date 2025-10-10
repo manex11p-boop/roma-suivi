@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-# -*- coding: utf-8 -*-
 """Fichier de configuration minimal pour l'application.
 
 Ce module fournit des utilitaires de base (résolution de chemins, quelques
@@ -15,10 +14,10 @@ from pathlib import Path
 from typing import Union
 
 try:
-	from dotenv import load_dotenv, find_dotenv
+    from dotenv import load_dotenv, find_dotenv
 except Exception:
-	load_dotenv = None
-	find_dotenv = None
+    load_dotenv = None
+    find_dotenv = None
 
 
 # Racine du projet (par défaut : dossier parent du fichier)
@@ -79,7 +78,6 @@ def project_root() -> Path:
 def db_file() -> Path:
 	"""Retourne le chemin vers le fichier sqlite utilisé localement."""
 	return DB_PATH
-
 
 
 if __name__ == "__main__":
