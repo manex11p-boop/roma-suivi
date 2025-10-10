@@ -1,12 +1,23 @@
-﻿.venv/
+# Python
+.venv/
 __pycache__/
-build/
-dist/
-*.spec
 *.pyc
-roma.db
-last_error.log
-*.bak
-*backup*.py
+
+# VS Code
+.vscode/
+
+# Build
+dist/
+build/
+
+# Local data & DB
+data/*.json
+*.db
+
+# Secrets
 .env
-login-hero.*
+.env.*
+supabase/.temp/
+
+# backups
+backup/

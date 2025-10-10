@@ -1,0 +1,6 @@
+pyqt5
+python-dotenv
+supabase
+black
+ruff
+pytest

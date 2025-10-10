@@ -1,0 +1,32 @@
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+.mypy_cache/
+.pytest_cache/
+
+# Environnements
+.venv/
+env/
+venv/
+
+# VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+
+# Bases et secrets
+roma.db
+.env
+.env.*
+*.sqlite
+*.db
+
+# OS
+.DS_Store
+Thumbs.db
