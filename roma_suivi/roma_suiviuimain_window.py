@@ -36,7 +36,7 @@ class ShipmentsTableModel(QAbstractTableModel):
     """Table Qt affichant les envois."""
 
     headers = [
-        "ID",
+        "Référence",
         "Description",
         "Statut",
         "Date prÃ©vue",
@@ -133,6 +133,11 @@ class MainWindow(QMainWindow):  # pragma: no cover - nÃ©cessite Qt
         self.table.setModel(self.proxy_model)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setItemDelegate(RowColorDelegate(settings.config, self.table))
+        # hide internal id column from the user-facing table
+        try:
+            self.table.setColumnHidden(0, True)
+        except Exception:
+            pass
 
         self.search_input = QLineEdit(self)
         self.search_input.setPlaceholderText("Recherche rapide (description, expÃ©diteur, transporteur...) ")
@@ -237,10 +242,10 @@ class MainWindow(QMainWindow):  # pragma: no cover - nÃ©cessite Qt
             return
         wb = Workbook()
         ws = wb.active
-        ws.append(self.table_model.headers)
+        # write headers without internal id
+        ws.append(self.table_model.headers[1:])
         for shipment in self.local_store.list_shipments():
             ws.append([
-                shipment.id,
                 shipment.description,
                 shipment.statut,
                 shipment.date_prevue.isoformat() if shipment.date_prevue else "",
