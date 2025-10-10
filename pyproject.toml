@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roma_suivi"
+version = "0.1.0"
+description = "Client ROMA Suivi"
+readme = "README.md"
+authors = [{name = "ROMA Team"}]
+requires-python = ">=3.11"
+dependencies = [
+    "PyQt5>=5.15",
+    "python-dotenv",
+    "PyYAML",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["roma_suivi*"]

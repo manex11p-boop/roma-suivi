@@ -1,4 +1,4 @@
-﻿# gestion.py
+# gestion.py
 # -*- coding: utf-8 -*-
 
 from typing import Iterable, Tuple
@@ -10,7 +10,7 @@ __all__ = ["USE_REALTIME", "apply_role", "wire_auto_refresh"]
 # ----------------------------------------------------------------------
 # Config "temps rÃ©el"
 # Laisser False si tu es en mode "pull" (SQLite local, Firestore sans listen, etc.).
-# Passe Ã  True quand tu brancheras un client avec abonnements (ex: Supabase Realtime).
+# Passe Ã  True quand tu brancheras un client avec abonnements (ex: Supabase Realtime).
 # ----------------------------------------------------------------------
 USE_REALTIME = False
 
@@ -33,7 +33,7 @@ def apply_role(
     Params
     ------
     win : QMainWindow (ou similaire) contenant les widgets/actions
-    editable_widget_names : noms d'attributs Ã  activer/dÃ©sactiver s'ils existent
+    editable_widget_names : noms d'attributs Ã  activer/dÃ©sactiver s'ils existent
     table_names : attribut(s) pointant vers une QTableView/QTableWidget
 
     Returns
@@ -96,4 +96,3 @@ def wire_auto_refresh(win, fetch_fn, interval_ms: int = 30_000) -> None:
     if not hasattr(win, "_timers"):
         win._timers = []
     win._timers.append(timer)
-
