@@ -40,7 +40,7 @@ class EnvoisTable(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(QLabel("Recherche:"))
         self.search = QLineEdit()
-    self.search.setPlaceholderText("Référence / description / expéditeur / destinataire ...")
+        self.search.setPlaceholderText("Référence / description / expéditeur / destinataire ...")
         bar.addWidget(self.search, 1)
 
         bar.addWidget(QLabel("Statut:"))
@@ -59,9 +59,9 @@ class EnvoisTable(QWidget):
 
         # modèle (vide pour l’instant)
         self.model = QStandardItemModel(0, len(HEADERS), self)
-    # display user-friendly header labels: replace internal 'id' with 'Référence'
-    display_headers = ["Référence" if h == "id" else h.capitalize() for h in HEADERS]
-    self.model.setHorizontalHeaderLabels(display_headers)
+        # display user-friendly header labels: replace internal 'id' with 'Référence'
+        display_headers = ["Référence" if h == "id" else h.capitalize() for h in HEADERS]
+        self.model.setHorizontalHeaderLabels(display_headers)
 
         # proxy filtre + tri
         self.proxy = QSortFilterProxyModel(self)
