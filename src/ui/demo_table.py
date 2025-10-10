@@ -40,7 +40,7 @@ class DemoWindow(QMainWindow):
         bar = QHBoxLayout()
         bar.addWidget(QLabel("Recherche:"))
         self.search = QLineEdit()
-        self.search.setPlaceholderText("id / description / expéditeur / destinataire ...")
+    self.search.setPlaceholderText("Référence / description / expéditeur / destinataire ...")
         bar.addWidget(self.search, 1)
 
         bar.addWidget(QLabel("Statut:"))
@@ -58,8 +58,9 @@ class DemoWindow(QMainWindow):
         ds = DataStore()
         rows = ds.get_envois(limit=200)   # on garde sans order_by pour l’instant
 
-        model = QStandardItemModel(0, len(HEADERS), self)
-        model.setHorizontalHeaderLabels(HEADERS)
+    model = QStandardItemModel(0, len(HEADERS), self)
+    display_headers = ["Référence" if h == "id" else h.capitalize() for h in HEADERS]
+    model.setHorizontalHeaderLabels(display_headers)
         for r in rows:
             model.appendRow([QStandardItem("" if r.get(h) is None else str(r.get(h))) for h in HEADERS])
 

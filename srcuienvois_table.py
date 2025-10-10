@@ -16,6 +16,8 @@ except Exception:
 
 from src.ui.row_color_delegate import RowColorDelegate
 
+# HEADERS: internal keys used to map row values. For user-facing labels we
+# will show 'Référence' instead of 'id' where appropriate.
 HEADERS: List[str] = [
     "id", "description", "expediteur", "destinataire",
     "statut", "date_prevue", "date_envoi"
@@ -38,7 +40,7 @@ class EnvoisTable(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(QLabel("Recherche:"))
         self.search = QLineEdit()
-        self.search.setPlaceholderText("id / description / expéditeur / destinataire ...")
+    self.search.setPlaceholderText("Référence / description / expéditeur / destinataire ...")
         bar.addWidget(self.search, 1)
 
         bar.addWidget(QLabel("Statut:"))
@@ -57,7 +59,9 @@ class EnvoisTable(QWidget):
 
         # modèle (vide pour l’instant)
         self.model = QStandardItemModel(0, len(HEADERS), self)
-        self.model.setHorizontalHeaderLabels(HEADERS)
+    # display user-friendly header labels: replace internal 'id' with 'Référence'
+    display_headers = ["Référence" if h == "id" else h.capitalize() for h in HEADERS]
+    self.model.setHorizontalHeaderLabels(display_headers)
 
         # proxy filtre + tri
         self.proxy = QSortFilterProxyModel(self)
