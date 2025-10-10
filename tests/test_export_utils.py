@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-import pytest
 
 from src.export_utils import strip_internal_id, compute_eta_iso
 

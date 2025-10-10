@@ -1,11 +1,11 @@
 ﻿from __future__ import annotations
+
 """Dialogues pour crÃ©er ou modifier un envoi."""
 
 
 from datetime import date, datetime, timezone, timedelta
 from typing import Dict, Optional
 
-from PyQt5.QtCore import QDate
 from PyQt5.QtWidgets import (
     QComboBox,
     QDialog,
@@ -20,7 +20,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from ...models.shipment import Shipment, STATUTS, ETATS_RECEPTION
+from ...models.shipment import Shipment, STATUTS
 
 
 class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
@@ -52,7 +52,7 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
         self.in_eta_hours.setToolTip("Nombre d'heures supplémentaires")
 
         eta_block = QFrame(self)
-        eta_block.setObjectName('etaBlock')
+        eta_block.setObjectName("etaBlock")
         eta_inner = QHBoxLayout(eta_block)
         eta_inner.setContentsMargins(0, 0, 0, 0)
         eta_inner.setSpacing(6)
@@ -66,7 +66,7 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
         self.lbl_eta_calc.setStyleSheet("color:#6B7A90;font-size:12px;padding-top:6px;")
 
         eta_container = QWidget(self)
-        v = QFormLayout(eta_container)
+        QFormLayout(eta_container)
         # we will place the compact block and the preview below via a small wrapper
         form.addRow("Délai estimé", eta_block)
         form.addRow(self.lbl_eta_calc)
@@ -93,7 +93,9 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
         self.input_commentaire = QTextEdit(self)
         form.addRow("Commentaire rÃ©ception", self.input_commentaire)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self
+        )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
@@ -133,7 +135,10 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
                     delta = dt - now
                     if delta.total_seconds() > 0:
                         days = max(0, delta.days)
-                        hours = max(0, int((delta - timedelta(days=days)).total_seconds() // 3600))
+                        hours = max(
+                            0,
+                            int((delta - timedelta(days=days)).total_seconds() // 3600),
+                        )
                         self.in_eta_days.setValue(days)
                         self.in_eta_hours.setValue(hours)
                         self._recalc_eta_preview()
@@ -150,13 +155,19 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
         hours = int(self.in_eta_hours.value())
         if days == 0 and hours == 0:
             from PyQt5.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "Date invalide", "Le délai estimé ne peut pas être nul.")
+
+            QMessageBox.warning(
+                self, "Date invalide", "Le délai estimé ne peut pas être nul."
+            )
             return
         now = datetime.now(timezone.utc)
         eta = now + timedelta(days=days, hours=hours)
         if eta < now:
             from PyQt5.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "Date invalide", "L'ETA calculée est passée. Ajuste le délai.")
+
+            QMessageBox.warning(
+                self, "Date invalide", "L'ETA calculée est passée. Ajuste le délai."
+            )
             return
 
         # Store ETA as ISO8601 UTC
@@ -176,7 +187,8 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
     def _recalc_eta_preview(self) -> None:
         """Recalculate ETA preview label from spinboxes and display a friendly ISO preview."""
         try:
-            days = int(self.in_eta_days.value()); hours = int(self.in_eta_hours.value())
+            days = int(self.in_eta_days.value())
+            hours = int(self.in_eta_hours.value())
             now = datetime.now(timezone.utc)
             eta = now + timedelta(days=days, hours=hours)
             # show local representation for convenience, but store UTC when saving
@@ -187,5 +199,3 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
             self.lbl_eta_calc.setText(f"ETA estimée : {local} (stocké en UTC)")
         except Exception:
             self.lbl_eta_calc.setText("")
-
-

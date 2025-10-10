@@ -1,3 +1,15 @@
+import hashlib
+
+# Sensible defaults for table/field names used by SupabaseManager.
+# If your project defines these elsewhere, they will be overridden when
+# the real constants are imported or set by the application.
+T_USERS = "users"
+USERS_FIELDS = {
+    "username": ("username",),
+    "password": ("password",),
+    "niveau": ("niveau_acces",),
+}
+
 def update_user(self, username, new_password=None, new_niveau=None):
     if not self.sb:
         return False, "Supabase non initialisé"
@@ -19,8 +31,9 @@ def update_user(self, username, new_password=None, new_niveau=None):
         return True, None  # rien à changer
 
     try:
-        self.sb.table(T_USERS).update(updates)\
-            .eq(USERS_FIELDS["username"][0], username).execute()
+        self.sb.table(T_USERS).update(updates).eq(
+            USERS_FIELDS["username"][0], username
+        ).execute()
         return True, None
     except Exception as e:
         return False, str(e)
@@ -33,8 +46,9 @@ def delete_user(self, username):
     if not username:
         return False, "Identifiant manquant"
     try:
-        self.sb.table(T_USERS).delete()\
-            .eq(USERS_FIELDS["username"][0], username).execute()
+        self.sb.table(T_USERS).delete().eq(
+            USERS_FIELDS["username"][0], username
+        ).execute()
         return True, None
     except Exception as e:
         return False, str(e)

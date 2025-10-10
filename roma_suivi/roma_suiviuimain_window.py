@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """FenÃªtre principale PyQt5 pour ROMA Suivi."""
 
 
@@ -54,10 +55,14 @@ class ShipmentsTableModel(QAbstractTableModel):
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # pragma: no cover
         return len(self._data)
 
-    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # pragma: no cover
+    def columnCount(
+        self, parent: QModelIndex = QModelIndex()
+    ) -> int:  # pragma: no cover
         return len(self.headers)
 
-    def data(self, index: QModelIndex, role: int = Qt.DisplayRole):  # pragma: no cover - Qt
+    def data(
+        self, index: QModelIndex, role: int = Qt.DisplayRole
+    ):  # pragma: no cover - Qt
         if not index.isValid():
             return None
         shipment = self._data[index.row()]
@@ -86,7 +91,9 @@ class ShipmentsTableModel(QAbstractTableModel):
             return shipment
         return None
 
-    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.DisplayRole):  # pragma: no cover
+    def headerData(
+        self, section: int, orientation: Qt.Orientation, role: int = Qt.DisplayRole
+    ):  # pragma: no cover
         if role == Qt.DisplayRole and orientation == Qt.Horizontal:
             return self.headers[section]
         return super().headerData(section, orientation, role)
@@ -140,7 +147,9 @@ class MainWindow(QMainWindow):  # pragma: no cover - nÃ©cessite Qt
             pass
 
         self.search_input = QLineEdit(self)
-        self.search_input.setPlaceholderText("Recherche rapide (description, expÃ©diteur, transporteur...) ")
+        self.search_input.setPlaceholderText(
+            "Recherche rapide (description, expÃ©diteur, transporteur...) "
+        )
         self.search_input.textChanged.connect(self.apply_search)
 
         central = QWidget(self)
@@ -197,14 +206,18 @@ class MainWindow(QMainWindow):  # pragma: no cover - nÃ©cessite Qt
         dialog = ShipmentDialog(self)
         if dialog.exec_() == dialog.Accepted:
             data = dialog.result_data
-            shipment = Shipment.from_dict({
-                **data,
-                "id": str(uuid.uuid4()),
-                "created_at": datetime.utcnow().isoformat(),
-                "updated_at": datetime.utcnow().isoformat(),
-            })
+            shipment = Shipment.from_dict(
+                {
+                    **data,
+                    "id": str(uuid.uuid4()),
+                    "created_at": datetime.utcnow().isoformat(),
+                    "updated_at": datetime.utcnow().isoformat(),
+                }
+            )
             self.local_store.upsert_shipment(shipment)
-            self.sync_manager.queue_mutation(Mutation("upsert", shipment.to_dict(), datetime.utcnow()))
+            self.sync_manager.queue_mutation(
+                Mutation("upsert", shipment.to_dict(), datetime.utcnow())
+            )
             self.refresh()
 
     def edit_shipment(self) -> None:
@@ -215,46 +228,63 @@ class MainWindow(QMainWindow):  # pragma: no cover - nÃ©cessite Qt
         dialog = ShipmentDialog(self, shipment)
         if dialog.exec_() == dialog.Accepted:
             data = dialog.result_data
-            updated = Shipment.from_dict({**shipment.to_dict(), **data, "updated_at": datetime.utcnow().isoformat()})
+            updated = Shipment.from_dict(
+                {
+                    **shipment.to_dict(),
+                    **data,
+                    "updated_at": datetime.utcnow().isoformat(),
+                }
+            )
             self.local_store.upsert_shipment(updated)
-            self.sync_manager.queue_mutation(Mutation("upsert", updated.to_dict(), datetime.utcnow()))
+            self.sync_manager.queue_mutation(
+                Mutation("upsert", updated.to_dict(), datetime.utcnow())
+            )
             self.refresh()
 
     def delete_shipment(self) -> None:
         shipment = self._selected_shipment()
         if not shipment:
             return
-        if QMessageBox.question(self, "Supprimer", "Confirmer la suppression ?") != QMessageBox.Yes:
+        if (
+            QMessageBox.question(self, "Supprimer", "Confirmer la suppression ?")
+            != QMessageBox.Yes
+        ):
             return
         self.local_store.delete_shipment(shipment.id)
-        self.sync_manager.queue_mutation(Mutation("delete", {"id": shipment.id}, datetime.utcnow()))
+        self.sync_manager.queue_mutation(
+            Mutation("delete", {"id": shipment.id}, datetime.utcnow())
+        )
         self.refresh()
 
     def export_excel(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter", "exports/envois.xlsx", "Excel (*.xlsx)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Exporter", "exports/envois.xlsx", "Excel (*.xlsx)"
+        )
         if not path:
             return
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         try:
             from openpyxl import Workbook
         except ImportError:
-            QMessageBox.warning(self, "Export", "openpyxl est requis pour l'export Excel")
+            QMessageBox.warning(
+                self, "Export", "openpyxl est requis pour l'export Excel"
+            )
             return
         wb = Workbook()
         ws = wb.active
         # write headers without internal id
         ws.append(self.table_model.headers[1:])
         for shipment in self.local_store.list_shipments():
-            ws.append([
-                shipment.description,
-                shipment.statut,
-                shipment.date_prevue.isoformat() if shipment.date_prevue else "",
-                shipment.transporteur,
-                shipment.quantite_prevue,
-                shipment.quantite_recue,
-                "URGENT" if badge_urgent(shipment, self.settings.config) else "",
-            ])
+            ws.append(
+                [
+                    shipment.description,
+                    shipment.statut,
+                    shipment.date_prevue.isoformat() if shipment.date_prevue else "",
+                    shipment.transporteur,
+                    shipment.quantite_prevue,
+                    shipment.quantite_recue,
+                    "URGENT" if badge_urgent(shipment, self.settings.config) else "",
+                ]
+            )
         wb.save(path)
         self.status_bar.showMessage(f"ExportÃ©: {path}")
-
-

@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """Stockage local SQLite pour ROMA Suivi."""
 
 
@@ -95,7 +96,9 @@ class SQLiteDataStore(DataStoreBase):
         finally:
             cur.close()
 
-    def list_shipments(self, filters: Optional[Dict[str, str]] = None) -> List[Shipment]:
+    def list_shipments(
+        self, filters: Optional[Dict[str, str]] = None
+    ) -> List[Shipment]:
         query = "SELECT * FROM envois"
         params: List = []
         if filters:
@@ -112,7 +115,9 @@ class SQLiteDataStore(DataStoreBase):
 
     def get_shipment(self, shipment_id: str) -> Optional[Shipment]:
         with self._cursor() as cur:
-            row = cur.execute("SELECT * FROM envois WHERE id = ?", (shipment_id,)).fetchone()
+            row = cur.execute(
+                "SELECT * FROM envois WHERE id = ?", (shipment_id,)
+            ).fetchone()
         return Shipment.from_dict(dict(row)) if row else None
 
     def upsert_shipment(self, shipment: Shipment) -> Shipment:
@@ -122,7 +127,8 @@ class SQLiteDataStore(DataStoreBase):
         with self._cursor() as cur:
             cur.execute(
                 f"INSERT INTO envois ({columns}) VALUES ({placeholders})\n"
-                "ON CONFLICT(id) DO UPDATE SET " + ", ".join(f"{k}=excluded.{k}" for k in data.keys() if k != "id"),
+                "ON CONFLICT(id) DO UPDATE SET "
+                + ", ".join(f"{k}=excluded.{k}" for k in data.keys() if k != "id"),
                 data,
             )
         return shipment
@@ -136,7 +142,9 @@ class SQLiteDataStore(DataStoreBase):
             rows = cur.execute("SELECT * FROM utilisateurs WHERE actif = 1").fetchall()
         return [User(**dict(row)) for row in rows]
 
-    def log_audit(self, objet: str, objet_id: str, action: str, par_user: str, details: Dict) -> None:
+    def log_audit(
+        self, objet: str, objet_id: str, action: str, par_user: str, details: Dict
+    ) -> None:
         payload = {
             "id": f"audit-{datetime.utcnow().isoformat()}",
             "objet": objet,
@@ -162,7 +170,9 @@ class SQLiteDataStore(DataStoreBase):
 
     def fetch_mutations(self) -> List[Dict]:
         with self._cursor() as cur:
-            rows = cur.execute("SELECT id, payload FROM mutations_queue ORDER BY id ASC").fetchall()
+            rows = cur.execute(
+                "SELECT id, payload FROM mutations_queue ORDER BY id ASC"
+            ).fetchall()
             cur.execute("DELETE FROM mutations_queue")
         return [json.loads(row["payload"]) for row in rows]
 
@@ -174,5 +184,3 @@ class SQLiteDataStore(DataStoreBase):
                 self.delete_shipment(data.get("id"))
             else:
                 self.upsert_shipment(Shipment.from_dict(data))
-
-

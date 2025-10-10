@@ -10,7 +10,14 @@ from PyQt5.QtWidgets import QApplication, QMainWindow, QTableView
 from PyQt5.QtGui import QStandardItemModel, QStandardItem
 
 from PyQt5.QtCore import Qt, QSortFilterProxyModel, QRegExp
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QComboBox
+from PyQt5.QtWidgets import (
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QLabel,
+    QComboBox,
+)
 
 # ↓↓↓ Garde UNIQUEMENT ce bloc pour DataStore ↓↓↓
 try:
@@ -22,9 +29,15 @@ except Exception:
 from src.ui.row_color_delegate import RowColorDelegate
 
 HEADERS = [
-    "id", "description", "expediteur", "destinataire",
-    "statut", "date_prevue", "date_envoi"
+    "id",
+    "description",
+    "expediteur",
+    "destinataire",
+    "statut",
+    "date_prevue",
+    "date_envoi",
 ]
+
 
 class DemoWindow(QMainWindow):
     def __init__(self):
@@ -40,12 +53,16 @@ class DemoWindow(QMainWindow):
         bar = QHBoxLayout()
         bar.addWidget(QLabel("Recherche:"))
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Référence / description / expéditeur / destinataire ...")
+        self.search.setPlaceholderText(
+            "Référence / description / expéditeur / destinataire ..."
+        )
         bar.addWidget(self.search, 1)
 
         bar.addWidget(QLabel("Statut:"))
         self.cb_status = QComboBox()
-        self.cb_status.addItems(["(Tous)", "Nouveau", "En attente", "Action requise", "Conforme"])
+        self.cb_status.addItems(
+            ["(Tous)", "Nouveau", "En attente", "Action requise", "Conforme"]
+        )
         bar.addWidget(self.cb_status)
 
         vbox.addLayout(bar)
@@ -56,23 +73,30 @@ class DemoWindow(QMainWindow):
 
         # Charger données
         ds = DataStore()
-        rows = ds.get_envois(limit=200)   # on garde sans order_by pour l’instant
+        rows = ds.get_envois(limit=200)  # on garde sans order_by pour l’instant
 
         model = QStandardItemModel(0, len(HEADERS), self)
-        display_headers = ["Référence" if h == "id" else h.capitalize() for h in HEADERS]
+        display_headers = [
+            "Référence" if h == "id" else h.capitalize() for h in HEADERS
+        ]
         model.setHorizontalHeaderLabels(display_headers)
         for r in rows:
-            model.appendRow([QStandardItem("" if r.get(h) is None else str(r.get(h))) for h in HEADERS])
+            model.appendRow(
+                [
+                    QStandardItem("" if r.get(h) is None else str(r.get(h)))
+                    for h in HEADERS
+                ]
+            )
 
         # --- proxy filtre + tri ---
         self.proxy = QSortFilterProxyModel(self)
         self.proxy.setSourceModel(model)
-        self.proxy.setFilterKeyColumn(-1)              # filtre sur toutes colonnes
+        self.proxy.setFilterKeyColumn(-1)  # filtre sur toutes colonnes
         self.proxy.setFilterCaseSensitivity(Qt.CaseInsensitive)
 
         self.table.setModel(self.proxy)
         self.table.setItemDelegate(RowColorDelegate(self.table))
-        self.table.setSortingEnabled(True)             # tri par clic
+        self.table.setSortingEnabled(True)  # tri par clic
         self.table.sortByColumn(5, Qt.AscendingOrder)  # 5 = "date_prevue"
         self.table.resizeColumnsToContents()
         self.table.setAlternatingRowColors(True)
@@ -92,7 +116,9 @@ class DemoWindow(QMainWindow):
             # utiliser le comportement normal (texte uniquement)
             def accepts(row, parent):
                 return QSortFilterProxyModel.filterAcceptsRow(self.proxy, row, parent)
+
         else:
+
             def accepts(row, parent):
                 if not QSortFilterProxyModel.filterAcceptsRow(self.proxy, row, parent):
                     return False
@@ -100,9 +126,11 @@ class DemoWindow(QMainWindow):
                 col = HEADERS.index("statut")
                 val = (src.index(row, col).data() or "").strip().lower()
                 return val == wanted.lower()
+
         # injecte notre fonction et invalide
         self.proxy.filterAcceptsRow = accepts
         self.proxy.invalidateFilter()
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

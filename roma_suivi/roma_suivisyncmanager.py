@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """Gestion de la synchronisation hors-ligne/ligne."""
 
 
@@ -6,7 +7,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Dict, Iterable, List, Optional
+from typing import Callable, Dict, Iterable, Optional
 
 from ..datastore.base import DataStoreBase
 from ..datastore.sqlite import SQLiteDataStore
@@ -68,11 +69,13 @@ class SyncManager:
     def queue_mutation(self, mutation: Mutation) -> None:
         """Empile une mutation dans la base locale."""
 
-        self.local_store.queue_mutation({
-            "action": mutation.action,
-            "data": mutation.data,
-            "timestamp": mutation.timestamp.isoformat(),
-        })
+        self.local_store.queue_mutation(
+            {
+                "action": mutation.action,
+                "data": mutation.data,
+                "timestamp": mutation.timestamp.isoformat(),
+            }
+        )
 
     def flush_mutations(self) -> None:
         """Tente d'envoyer les mutations vers le serveur."""
@@ -94,5 +97,3 @@ class SyncManager:
         """Applique des changements reÃ§us du cloud."""
 
         self.local_store.sync_changes(changes)
-
-

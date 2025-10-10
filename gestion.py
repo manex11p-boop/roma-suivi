@@ -19,8 +19,13 @@ def apply_role(
     win,
     niveau: int,
     editable_widget_names: Iterable[str] = (
-        "btn_add", "btn_edit", "btn_delete", "btn_save",
-        "action_add", "action_edit", "action_delete"
+        "btn_add",
+        "btn_edit",
+        "btn_delete",
+        "btn_save",
+        "action_add",
+        "action_edit",
+        "action_delete",
     ),
     # Essaie plusieurs noms possibles pour une vue tableau
     table_names: Tuple[str, ...] = ("tableView", "tableWidget", "table"),
@@ -65,7 +70,8 @@ def apply_role(
 
     if isinstance(tv, QAbstractItemView):
         tv.setEditTriggers(
-            QAbstractItemView.AllEditTriggers if is_admin
+            QAbstractItemView.AllEditTriggers
+            if is_admin
             else QAbstractItemView.NoEditTriggers
         )
 

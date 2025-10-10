@@ -14,7 +14,9 @@ from src.config import db_file
 SCHEMA_VERSION = 1
 
 SQL_CREATE_TABLES = [
-    ("envois", """
+    (
+        "envois",
+        """
         CREATE TABLE IF NOT EXISTS envois (
             id                TEXT PRIMARY KEY,
             type              TEXT,
@@ -39,8 +41,11 @@ SQL_CREATE_TABLES = [
             created_at        TEXT DEFAULT (datetime('now')),
             updated_at        TEXT
         );
-    """),
-    ("utilisateurs", """
+    """,
+    ),
+    (
+        "utilisateurs",
+        """
         CREATE TABLE IF NOT EXISTS utilisateurs (
             id            TEXT PRIMARY KEY,
             nom           TEXT NOT NULL,
@@ -51,21 +56,38 @@ SQL_CREATE_TABLES = [
             created_at    TEXT DEFAULT (datetime('now')),
             updated_at    TEXT
         );
-    """),
-    ("meta", """
+    """,
+    ),
+    (
+        "meta",
+        """
         CREATE TABLE IF NOT EXISTS meta (
             key   TEXT PRIMARY KEY,
             value TEXT
         );
-    """),
+    """,
+    ),
 ]
 
 SQL_INDEXES = [
-    ("idx_envois_statut",      "CREATE INDEX IF NOT EXISTS idx_envois_statut ON envois(statut)"),
-    ("idx_envois_date_prevue", "CREATE INDEX IF NOT EXISTS idx_envois_date_prevue ON envois(date_prevue)"),
-    ("idx_envois_dest",        "CREATE INDEX IF NOT EXISTS idx_envois_dest ON envois(destinataire)"),
-    ("idx_envois_date_envoi",  "CREATE INDEX IF NOT EXISTS idx_envois_date_envoi ON envois(date_envoi)"),
+    (
+        "idx_envois_statut",
+        "CREATE INDEX IF NOT EXISTS idx_envois_statut ON envois(statut)",
+    ),
+    (
+        "idx_envois_date_prevue",
+        "CREATE INDEX IF NOT EXISTS idx_envois_date_prevue ON envois(date_prevue)",
+    ),
+    (
+        "idx_envois_dest",
+        "CREATE INDEX IF NOT EXISTS idx_envois_dest ON envois(destinataire)",
+    ),
+    (
+        "idx_envois_date_envoi",
+        "CREATE INDEX IF NOT EXISTS idx_envois_date_envoi ON envois(date_envoi)",
+    ),
 ]
+
 
 def apply_schema(path: Path | None = None) -> Path:
     db_path = path or db_file()
@@ -78,10 +100,17 @@ def apply_schema(path: Path | None = None) -> Path:
             cur.execute(sql)
         for _, sql in SQL_INDEXES:
             cur.execute(sql)
-        cur.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", ("schema_version", str(SCHEMA_VERSION)))
-        cur.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", ("updated_at", datetime.utcnow().isoformat(timespec='seconds')))
+        cur.execute(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
+            ("schema_version", str(SCHEMA_VERSION)),
+        )
+        cur.execute(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
+            ("updated_at", datetime.utcnow().isoformat(timespec="seconds")),
+        )
         conn.commit()
     return db_path
+
 
 if __name__ == "__main__":
     p = apply_schema()

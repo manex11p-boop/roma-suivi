@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """Interface de stockage pour ROMA Suivi."""
 
 
@@ -17,7 +18,9 @@ class DataStoreBase(ABC):
         """Initialise la connexion et crÃ©e le schÃ©ma au besoin."""
 
     @abstractmethod
-    def list_shipments(self, filters: Optional[Dict[str, str]] = None) -> List[Shipment]:
+    def list_shipments(
+        self, filters: Optional[Dict[str, str]] = None
+    ) -> List[Shipment]:
         """Retourne les envois disponibles."""
 
     @abstractmethod
@@ -37,7 +40,9 @@ class DataStoreBase(ABC):
         """Retourne la liste des utilisateurs."""
 
     @abstractmethod
-    def log_audit(self, objet: str, objet_id: str, action: str, par_user: str, details: Dict) -> None:
+    def log_audit(
+        self, objet: str, objet_id: str, action: str, par_user: str, details: Dict
+    ) -> None:
         """Enregistre une trace d'audit."""
 
     @abstractmethod
@@ -50,5 +55,3 @@ class DataStoreBase(ABC):
 
     def fetch_mutations(self) -> List[Dict]:  # pragma: no cover - optionnel
         raise NotImplementedError
-
-

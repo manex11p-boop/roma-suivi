@@ -5,11 +5,11 @@
 import os
 import runpy
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
-    target = os.path.join(here, 'main.app.py')
+    target = os.path.join(here, "main.app.py")
     if not os.path.exists(target):
         print(f"Error: expected '{target}' but file not found.")
         raise SystemExit(2)
     # Run the file as a script (this will start the Qt application loop)
-    runpy.run_path(target, run_name='__main__')
+    runpy.run_path(target, run_name="__main__")

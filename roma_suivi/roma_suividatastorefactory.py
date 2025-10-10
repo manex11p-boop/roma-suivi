@@ -1,8 +1,8 @@
 ﻿from __future__ import annotations
+
 """Fabrique de stockage selon la configuration."""
 
 
-from pathlib import Path
 
 from sqlite import SQLiteDataStore
 from supabase import SupabaseDataStore
@@ -25,5 +25,3 @@ def create_datastore(settings: Settings):
         store = SQLiteDataStore(db_path)
     store.connect()
     return store
-
-

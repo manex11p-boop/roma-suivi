@@ -2,7 +2,13 @@
 # -*- coding: utf-8 -*-
 
 from __future__ import annotations
-import os, json, sqlite3, threading, time, secrets, hashlib
+import os
+import json
+import sqlite3
+import threading
+import time
+import secrets
+import hashlib
 from datetime import datetime
 from typing import Any, Dict, List, Tuple, Optional
 
@@ -13,15 +19,33 @@ except Exception:
 
 # ---------------------- Utilitaires ----------------------
 
+
 def utc_now_str() -> str:
     return datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
 
+
 _DEF_HEADERS = [
-    "ID","Type","Description","Expéditeur","Destinataire","Adresse",
-    "Date d'envoi","Statut","Qté prévue","Qté reçue","Écart",
-    "Délai (calculé)","Réceptionnaire","Date de réception",
-    "Commentaire réception","État réception","Date prévue",
-    "Poids (kg)","Transporteur","Mode","Coût transport"
+    "ID",
+    "Type",
+    "Description",
+    "Expéditeur",
+    "Destinataire",
+    "Adresse",
+    "Date d'envoi",
+    "Statut",
+    "Qté prévue",
+    "Qté reçue",
+    "Écart",
+    "Délai (calculé)",
+    "Réceptionnaire",
+    "Date de réception",
+    "Commentaire réception",
+    "État réception",
+    "Date prévue",
+    "Poids (kg)",
+    "Transporteur",
+    "Mode",
+    "Coût transport",
 ]
 
 # Correspondance champs API interne <-> colonnes SQLite
@@ -51,11 +75,27 @@ _COLS = [
 
 _SQLITE_ENVOIS_ORDER_FOR_UI = [
     # Ordre des colonnes retournées pour matcher _DEF_HEADERS
-    "id","type_envoi","description","expediteur","destinataire","adresse",
-    "date_envoi","statut","quantite_prevue","quantite_receptionnee","ecart",
+    "id",
+    "type_envoi",
+    "description",
+    "expediteur",
+    "destinataire",
+    "adresse",
+    "date_envoi",
+    "statut",
+    "quantite_prevue",
+    "quantite_receptionnee",
+    "ecart",
     # "Délai (calculé)" (placeholder vide)
-    "receptionnaire","date_reception","commentaire_recep","etat_recep","date_prevue",
-    "poids_kg","transporteur","mode_transport","cout_transport"
+    "receptionnaire",
+    "date_reception",
+    "commentaire_recep",
+    "etat_recep",
+    "date_prevue",
+    "poids_kg",
+    "transporteur",
+    "mode_transport",
+    "cout_transport",
 ]
 
 _USER_COLS = [
@@ -63,27 +103,25 @@ _USER_COLS = [
     ("pwd_hash", "TEXT NOT NULL"),
     ("salt", "TEXT NOT NULL"),
     ("level", "INTEGER NOT NULL"),
-    ("created", "TEXT NOT NULL")
+    ("created", "TEXT NOT NULL"),
 ]
 
 _QUEUE_COLS = [
     ("qid", "TEXT PRIMARY KEY"),
-    ("op", "TEXT NOT NULL"),           # CREATE / UPDATE / UPSERT / DELETE
-    ("table_name", "TEXT NOT NULL"),   # envois | users
+    ("op", "TEXT NOT NULL"),  # CREATE / UPDATE / UPSERT / DELETE
+    ("table_name", "TEXT NOT NULL"),  # envois | users
     ("ref_id", "TEXT"),
     ("payload", "TEXT"),
     ("created_at", "TEXT NOT NULL"),
     ("synced", "INTEGER NOT NULL DEFAULT 0"),
     ("attempts", "INTEGER NOT NULL DEFAULT 0"),
-    ("last_error", "TEXT")
+    ("last_error", "TEXT"),
 ]
 
-_META_COLS = [
-    ("key", "TEXT PRIMARY KEY"),
-    ("value", "TEXT")
-]
+_META_COLS = [("key", "TEXT PRIMARY KEY"), ("value", "TEXT")]
 
 # ---------------------- DataStore ----------------------
+
 
 class DataStore:
     """Stockage local SQLite + file de synchro vers Supabase (si configuré).
@@ -141,7 +179,9 @@ class DataStore:
         cols_m_sql = ",".join([f"{n} {t}" for n, t in _META_COLS])
         cur.execute(f"CREATE TABLE IF NOT EXISTS meta ({cols_m_sql})")
         # index légers
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_envois_updated ON envois(updated_at)")
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_envois_updated ON envois(updated_at)"
+        )
         cur.execute("CREATE INDEX IF NOT EXISTS idx_queue_synced ON ops_queue(synced)")
         self._conn.commit()
 
@@ -155,12 +195,14 @@ class DataStore:
     def _hash_pwd(self, pwd: str, salt: str) -> str:
         return hashlib.sha256((salt + pwd).encode("utf-8")).hexdigest()
 
-    def _enqueue(self, op: str, table: str, ref_id: str, payload: Optional[Dict[str, Any]] = None):
+    def _enqueue(
+        self, op: str, table: str, ref_id: str, payload: Optional[Dict[str, Any]] = None
+    ):
         qid = secrets.token_hex(12)
         with self._lock:
             self._conn.execute(
                 "INSERT INTO ops_queue(qid, op, table_name, ref_id, payload, created_at, synced, attempts) VALUES(?,?,?,?,?,?,0,0)",
-                (qid, op, table, ref_id, json.dumps(payload or {}), utc_now_str())
+                (qid, op, table, ref_id, json.dumps(payload or {}), utc_now_str()),
             )
             self._conn.commit()
 
@@ -172,16 +214,23 @@ class DataStore:
 
     def _set_meta(self, key: str, value: str):
         with self._lock:
-            self._conn.execute("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+            self._conn.execute(
+                "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, value),
+            )
             self._conn.commit()
 
     # ---------------- Users ----------------
     def get_users(self) -> List[List[Any]]:
         with self._lock:
-            cur = self._conn.execute("SELECT username, level, created FROM users ORDER BY username ASC")
+            cur = self._conn.execute(
+                "SELECT username, level, created FROM users ORDER BY username ASC"
+            )
             return [[r[0], int(r[1]), r[2]] for r in cur.fetchall()]
 
-    def create_user(self, username: str, pwd: str, level: int) -> Tuple[bool, Optional[str]]:
+    def create_user(
+        self, username: str, pwd: str, level: int
+    ) -> Tuple[bool, Optional[str]]:
         if not username or not pwd:
             return False, "Identifiant et mot de passe requis"
         salt = secrets.token_hex(8)
@@ -191,7 +240,7 @@ class DataStore:
             with self._lock:
                 self._conn.execute(
                     "INSERT INTO users(username, pwd_hash, salt, level, created) VALUES(?,?,?,?,?)",
-                    (username, pwd_hash, salt, int(level or 0), created)
+                    (username, pwd_hash, salt, int(level or 0), created),
                 )
                 self._conn.commit()
             # (optionnel) file de sync users si souhaité plus tard
@@ -201,17 +250,23 @@ class DataStore:
         except Exception as e:
             return False, str(e)
 
-    def update_user(self, username: str, new_pwd: str, new_level: int) -> Tuple[bool, Optional[str]]:
+    def update_user(
+        self, username: str, new_pwd: str, new_level: int
+    ) -> Tuple[bool, Optional[str]]:
         try:
             with self._lock:
                 if new_pwd:
                     salt = secrets.token_hex(8)
                     pwd_hash = self._hash_pwd(new_pwd, salt)
-                    self._conn.execute("UPDATE users SET pwd_hash=?, salt=?, level=? WHERE username=?",
-                                       (pwd_hash, salt, int(new_level or 0), username))
+                    self._conn.execute(
+                        "UPDATE users SET pwd_hash=?, salt=?, level=? WHERE username=?",
+                        (pwd_hash, salt, int(new_level or 0), username),
+                    )
                 else:
-                    self._conn.execute("UPDATE users SET level=? WHERE username=?",
-                                       (int(new_level or 0), username))
+                    self._conn.execute(
+                        "UPDATE users SET level=? WHERE username=?",
+                        (int(new_level or 0), username),
+                    )
                 self._conn.commit()
             return True, None
         except Exception as e:
@@ -228,7 +283,9 @@ class DataStore:
 
     def check_login(self, username: str, pwd: str) -> Tuple[bool, int]:
         with self._lock:
-            cur = self._conn.execute("SELECT pwd_hash, salt, level FROM users WHERE username=?", (username,))
+            cur = self._conn.execute(
+                "SELECT pwd_hash, salt, level FROM users WHERE username=?", (username,)
+            )
             row = cur.fetchone()
             if not row:
                 return False, 0
@@ -239,15 +296,37 @@ class DataStore:
     def get_all_envois(self) -> Tuple[List[List[Any]], List[str]]:
         """Retourne (rows, headers) — rows dans l'ordre attendu par l'UI (_DEF_HEADERS)."""
         with self._lock:
-            cur = self._conn.execute("SELECT " + ",".join(_SQLITE_ENVOIS_ORDER_FOR_UI) + ", updated_at FROM envois ORDER BY date_envoi DESC")
+            cur = self._conn.execute(
+                "SELECT "
+                + ",".join(_SQLITE_ENVOIS_ORDER_FOR_UI)
+                + ", updated_at FROM envois ORDER BY date_envoi DESC"
+            )
             out: List[List[Any]] = []
             for r in cur.fetchall():
                 # Insère une colonne vide pour "Délai (calculé)" à l'index 11
-                row = [r["id"], r["type_envoi"], r["description"], r["expediteur"], r["destinataire"], r["adresse"],
-                       r["date_envoi"], r["statut"], r["quantite_prevue"], r["quantite_receptionnee"], r["ecart"],
-                       "",  # délai calculé par l'UI
-                       r["receptionnaire"], r["date_reception"], r["commentaire_recep"], r["etat_recep"], r["date_prevue"],
-                       r["poids_kg"], r["transporteur"], r["mode_transport"], r["cout_transport"]]
+                row = [
+                    r["id"],
+                    r["type_envoi"],
+                    r["description"],
+                    r["expediteur"],
+                    r["destinataire"],
+                    r["adresse"],
+                    r["date_envoi"],
+                    r["statut"],
+                    r["quantite_prevue"],
+                    r["quantite_receptionnee"],
+                    r["ecart"],
+                    "",  # délai calculé par l'UI
+                    r["receptionnaire"],
+                    r["date_reception"],
+                    r["commentaire_recep"],
+                    r["etat_recep"],
+                    r["date_prevue"],
+                    r["poids_kg"],
+                    r["transporteur"],
+                    r["mode_transport"],
+                    r["cout_transport"],
+                ]
                 out.append(row)
             return out, list(_DEF_HEADERS)
 
@@ -259,14 +338,19 @@ class DataStore:
         p.setdefault("statut", "En attente")
         p.setdefault("quantite_prevue", 0)
         p.setdefault("quantite_receptionnee", 0)
-        p.setdefault("ecart", int(p.get("quantite_prevue", 0)) - int(p.get("quantite_receptionnee", 0)))
+        p.setdefault(
+            "ecart",
+            int(p.get("quantite_prevue", 0)) - int(p.get("quantite_receptionnee", 0)),
+        )
         p["updated_at"] = utc_now_str()
         try:
             with self._lock:
                 cols = [c[0] for c in _COLS]
                 vals = [p.get(c) for c in cols]
                 qmarks = ",".join(["?"] * len(cols))
-                self._conn.execute(f"INSERT INTO envois({','.join(cols)}) VALUES({qmarks})", vals)
+                self._conn.execute(
+                    f"INSERT INTO envois({','.join(cols)}) VALUES({qmarks})", vals
+                )
                 self._conn.commit()
             self._enqueue("UPSERT", "envois", p["id"], p)
             return True, None
@@ -280,7 +364,9 @@ class DataStore:
         except Exception as e:
             return False, str(e)
 
-    def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    def update_envoi(
+        self, envoi_id: str, updates: Dict[str, Any]
+    ) -> Tuple[bool, Optional[str]]:
         if not envoi_id:
             return False, "ID requis"
         updates = dict(updates)
@@ -361,7 +447,9 @@ class DataStore:
 
     def _push_queue(self):
         with self._lock:
-            cur = self._conn.execute("SELECT qid, op, table_name, ref_id, payload, attempts FROM ops_queue WHERE synced=0 ORDER BY created_at ASC LIMIT 50")
+            cur = self._conn.execute(
+                "SELECT qid, op, table_name, ref_id, payload, attempts FROM ops_queue WHERE synced=0 ORDER BY created_at ASC LIMIT 50"
+            )
             rows = cur.fetchall()
         if not rows:
             return
@@ -392,20 +480,27 @@ class DataStore:
     def _mark_queue(self, qid: str, ok: bool, err: Optional[str] = None):
         with self._lock:
             if ok:
-                self._conn.execute("UPDATE ops_queue SET synced=1, last_error=NULL WHERE qid=?", (qid,))
+                self._conn.execute(
+                    "UPDATE ops_queue SET synced=1, last_error=NULL WHERE qid=?", (qid,)
+                )
             else:
-                self._conn.execute("UPDATE ops_queue SET attempts=attempts+1, last_error=? WHERE qid=?", (err, qid))
+                self._conn.execute(
+                    "UPDATE ops_queue SET attempts=attempts+1, last_error=? WHERE qid=?",
+                    (err, qid),
+                )
             self._conn.commit()
 
     def _pull_changes(self):
         # Optionnel : récupérer les envois modifiés côté cloud depuis la dernière fois
         last_pull = self._get_meta("last_pull_at", "1970-01-01 00:00:00")
         try:
-            res = (self.sb.table("envois")
-                    .select("*")
-                    .gt("updated_at", last_pull)
-                    .limit(1000)
-                    .execute())
+            res = (
+                self.sb.table("envois")
+                .select("*")
+                .gt("updated_at", last_pull)
+                .limit(1000)
+                .execute()
+            )
             data = getattr(res, "data", None) or []
         except Exception:
             # pas en ligne
@@ -422,7 +517,9 @@ class DataStore:
                 if not envoi_id:
                     continue
                 # Compare updated_at
-                cur = self._conn.execute("SELECT updated_at FROM envois WHERE id=?", (envoi_id,))
+                cur = self._conn.execute(
+                    "SELECT updated_at FROM envois WHERE id=?", (envoi_id,)
+                )
                 r = cur.fetchone()
                 if r and str(r[0]) >= str(it.get("updated_at", "")):
                     continue  # local plus récent
@@ -433,7 +530,7 @@ class DataStore:
                 self._conn.execute(
                     f"INSERT INTO envois({','.join(cols)}) VALUES({qmarks})\n"
                     f"ON CONFLICT(id) DO UPDATE SET {', '.join([f'{c}=excluded.{c}' for c in cols if c != 'id'])}",
-                    vals
+                    vals,
                 )
             self._conn.commit()
         self._last_pull_ok = utc_now_str()
