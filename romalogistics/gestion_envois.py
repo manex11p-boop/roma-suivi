@@ -756,40 +756,47 @@ class MainWindow(QMainWindow):
 
     def _export_csv(self):
         path, _ = QFileDialog.getSaveFileName(self, "Exporter CSV", "envois.csv", "CSV (*.csv)")
-        if not path: return
+        if not path:
+            return
         rows, headers = self.fb.get_all_envois()
         try:
             with open(path, "w", newline="", encoding="utf-8") as f:
                 wr = csv.writer(f)
-                if headers and len(headers) > 0:
-                    wr.writerow(headers[1:])
-                    [wr.writerow(r[1:]) for r in rows]
-                else:
-                    wr.writerow(headers); [wr.writerow(r) for r in rows]
+                try:
+                    from src.export_utils import strip_internal_id
+                    hdrs, rws = strip_internal_id(headers, rows)
+                except Exception:
+                    hdrs, rws = (headers[1:] if headers else headers, [r[1:] for r in rows])
+                wr.writerow(hdrs)
+                [wr.writerow(r) for r in rws]
             QMessageBox.information(self, "OK", f"Exporté vers:\n{path}")
         except Exception as e:
             QMessageBox.critical(self, "Erreur", str(e))
 
     def _export_pdf(self):
         path, _ = QFileDialog.getSaveFileName(self, "Exporter PDF", "envois.pdf", "PDF (*.pdf)")
-        if not path: return
+        if not path:
+            return
         rows, headers = self.fb.get_all_envois()
         try:
-            doc = SimpleDocTemplate(path, pagesize=letter); story = [Spacer(1,12)]
-            # build table data without internal ID column
-            if headers and len(headers) > 0:
+            doc = SimpleDocTemplate(path, pagesize=letter)
+            story = [Spacer(1, 12)]
+            try:
+                from src.export_utils import strip_internal_id
+                data = [strip_internal_id(headers, rows)]
+            except Exception:
                 data = [headers[1:]] + [r[1:] for r in rows]
-            else:
-                data = [headers] + rows
             table = Table(data)
             table.setStyle(TableStyle([
-                ('BACKGROUND',(0,0),(-1,0), colors.HexColor("#2563FF")),
-                ('TEXTCOLOR',(0,0),(-1,0), colors.white),
-                ('ALIGN',(0,0),(-1,-1),'CENTER'),
-                ('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),
-                ('GRID',(0,0),(-1,-1), 0.5, colors.HexColor("#E7ECF3")),
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#2563FF")),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#E7ECF3")),
             ]))
-            story.append(table); doc.build(story); QMessageBox.information(self, "OK", f"PDF exporté:\n{path}")
+            story.append(table)
+            doc.build(story)
+            QMessageBox.information(self, "OK", f"PDF exporté:\n{path}")
         except Exception as e:
             QMessageBox.critical(self, "Erreur", str(e))
 
@@ -1063,12 +1070,19 @@ class MainWindow(QMainWindow):
             fmt_center=wb.add_format({"align":"center"})
             fmt_kg=wb.add_format({"num_format":"#,##0.0"})
             ws1=wb.add_worksheet("Suivi")
-            for j,h in enumerate(headers): ws1.write(0,j,h,fmt_head)
+            # write headers skipping internal ID (first column)
+            out_headers = headers[1:]
+            for j,h in enumerate(out_headers): ws1.write(0,j,h,fmt_head)
+            # write rows skipping the ID field
             for i,r in enumerate(rows, start=1):
-                for j,val in enumerate(r):
-                    if j==headers.index("Coût transport"): ws1.write_number(i,j,to_float(val,0.0), fmt_moneyf)
-                    elif j==headers.index("Poids (kg)"): ws1.write_number(i,j,to_float(val,0.0), fmt_kg)
-                    else: ws1.write(i,j, val)
+                row_out = r[1:]
+                for j,val in enumerate(row_out):
+                    try:
+                        if out_headers[j] == "Coût transport": ws1.write_number(i,j,to_float(val,0.0), fmt_moneyf)
+                        elif out_headers[j] == "Poids (kg)": ws1.write_number(i,j,to_float(val,0.0), fmt_kg)
+                        else: ws1.write(i,j, val)
+                    except Exception:
+                        ws1.write(i,j, val)
             ws1.autofilter(0,0, max(1,len(rows)), len(headers)-1); ws1.freeze_panes(1,0)
             ws2=wb.add_worksheet("Jour"); ws2.write(0,0,"Index",fmt_head); ws2.write(0,1,"Expéditions",fmt_head); ws2.write(0,2,"Coût total",fmt_head)
             for i,val in enumerate(day_values, start=1): ws2.write_number(i,1,val,fmt_center); ws2.write(i,0,i-1,fmt_center)

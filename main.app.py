@@ -1528,7 +1528,7 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(self.tab_list); root.setContentsMargins(18,12,18,18); root.setSpacing(12)
         filter_card = self._card(); root.addWidget(filter_card)
         fl = QHBoxLayout(filter_card); fl.setContentsMargins(12,12,12,12)
-        self.search = QLineEdit(); self.search.setPlaceholderText("Recherche (ID, destinataire, transporteur, etc.)")
+        self.search = QLineEdit(); self.search.setPlaceholderText("Recherche (Référence, destinataire, transporteur, etc.)")
         self.filter_statut = QComboBox(); self.filter_statut.addItems(["Tous","En attente","Pris en charge","Clôturé","Action requise"])
         self.filter_mode = QComboBox(); self.filter_mode.addItems(["Tous","Route","Mer","Air","Rail","Autre"])
         self.filter_transp = QComboBox(); self.filter_transp.addItem("Tous")
@@ -1721,14 +1721,14 @@ class MainWindow(QMainWindow):
         if not path: return
         rows, headers = self._data_layer.get_all_envois()
         try:
-            # Remove the ID column from exports (first column)
-            if headers and len(headers) > 0:
-                # strip internal ID (first column) from exported headers/rows
-                headers_out = headers[1:]
-                rows_out = [r[1:] for r in rows]
-            else:
-                headers_out = headers; rows_out = rows
-
+            from src.export_utils import strip_internal_id
+        except Exception:
+            # fallback: inline behavior
+            def strip_internal_id(h, r):
+                if not h: return h, r
+                return h[1:], [x[1:] for x in r]
+        try:
+            headers_out, rows_out = strip_internal_id(headers, rows)
             with open(path, "w", newline="", encoding="utf-8") as f:
                 wr = csv.writer(f)
                 wr.writerow(headers_out)
@@ -1745,13 +1745,12 @@ class MainWindow(QMainWindow):
         if not path: return
         rows, headers = self._data_layer.get_all_envois()
         try:
-            # Remove ID column from PDF export as well
-            if headers and len(headers) > 0:
-                # PDF: remove internal ID
-                headers_out = headers[1:]
+            try:
+                from src.export_utils import strip_internal_id
+                headers_out, rows_out = strip_internal_id(headers, rows)
+            except Exception:
+                headers_out = headers[1:] if headers else headers
                 rows_out = [r[1:] for r in rows]
-            else:
-                headers_out = headers; rows_out = rows
 
             doc = SimpleDocTemplate(path, pagesize=letter)
             story = [Spacer(1,12)]
@@ -2290,12 +2289,18 @@ class MainWindow(QMainWindow):
             fmt_center=wb.add_format({"align":"center"})
             fmt_kg=wb.add_format({"num_format":"#,##0.0"})
             ws1=wb.add_worksheet("Suivi")
-            for j,h in enumerate(headers): ws1.write(0,j,h,fmt_head)
+            # Skip internal ID (first column) for user-facing export
+            out_headers = headers[1:]
+            for j,h in enumerate(out_headers): ws1.write(0,j,h,fmt_head)
             for i,r in enumerate(rows, start=1):
-                for j,val in enumerate(r):
-                    if j==headers.index("Coût transport"): ws1.write_number(i,j,to_float(val,0.0), fmt_moneyf)
-                    elif j==headers.index("Poids (kg)"): ws1.write_number(i,j,to_float(val,0.0), fmt_kg)
-                    else: ws1.write(i,j, val)
+                row_out = r[1:]
+                for j,val in enumerate(row_out):
+                    try:
+                        if out_headers[j] == "Coût transport": ws1.write_number(i,j,to_float(val,0.0), fmt_moneyf)
+                        elif out_headers[j] == "Poids (kg)": ws1.write_number(i,j,to_float(val,0.0), fmt_kg)
+                        else: ws1.write(i,j, val)
+                    except Exception:
+                        ws1.write(i,j, val)
             ws1.autofilter(0,0, max(1,len(rows)), len(headers)-1); ws1.freeze_panes(1,0)
             ws2=wb.add_worksheet("Jour"); ws2.write(0,0,"Index",fmt_head); ws2.write(0,1,"Expéditions",fmt_head); ws2.write(0,2,"Coût total",fmt_head)
             for i,val in enumerate(day_values, start=1): ws2.write_number(i,1,val,fmt_center); ws2.write(i,0,i-1,fmt_center)
