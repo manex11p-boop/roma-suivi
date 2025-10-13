@@ -1,11 +1,13 @@
 ﻿from __future__ import annotations
+
 """Gestion de la configuration et des paramÃ¨tres applicatifs."""
 
 
+# ruff: noqa: E402
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict
+from typing import Dict
 
 try:
     import yaml
@@ -15,8 +17,10 @@ except ModuleNotFoundError:  # pragma: no cover - fallback minimaliste
 try:
     from dotenv import load_dotenv
 except ModuleNotFoundError:  # pragma: no cover - fallback
+
     def load_dotenv(*args, **kwargs):
         return False
+
 
 APP_NAME = "ROMA Suivi"
 DEFAULT_CONFIG_PATH = Path("config/config.yaml")
@@ -37,13 +41,15 @@ class ImpressionModele:
 class RomaConfig:
     """Structure regroupant les paramÃ¨tres fonctionnels."""
 
-    couleurs_statuts: Dict[str, str] = field(default_factory=lambda: {
-        "Nouveau": "#F97316",
-        "En attente": "#F97316",
-        "Action requise": "#DC2626",
-        "Conforme": "#059669",
-        "AnnulÃ©": "#4B5563",
-    })
+    couleurs_statuts: Dict[str, str] = field(
+        default_factory=lambda: {
+            "Nouveau": "#F97316",
+            "En attente": "#F97316",
+            "Action requise": "#DC2626",
+            "Conforme": "#059669",
+            "AnnulÃ©": "#4B5563",
+        }
+    )
     seuil_retard_jours: int = 2
     prefixe_envoi: str = "ROMA"
     pays_defaut: str = "CD"
@@ -90,12 +96,18 @@ def load_settings(config_path: Path | None = None) -> Settings:
             raw = yaml.safe_load(fh) or {}
         couleurs = raw.get("couleurs_statuts", {})
         if couleurs:
-            config.couleurs_statuts.update({str(k): str(v) for k, v in couleurs.items()})
-        config.seuil_retard_jours = int(raw.get("seuil_retard_jours", config.seuil_retard_jours))
+            config.couleurs_statuts.update(
+                {str(k): str(v) for k, v in couleurs.items()}
+            )
+        config.seuil_retard_jours = int(
+            raw.get("seuil_retard_jours", config.seuil_retard_jours)
+        )
         config.prefixe_envoi = str(raw.get("prefixe_envoi", config.prefixe_envoi))
         config.pays_defaut = str(raw.get("pays_defaut", config.pays_defaut))
         config.devise_defaut = str(raw.get("devise_defaut", config.devise_defaut))
-        config.masquage_cout_transport = bool(raw.get("masquage_cout_transport", config.masquage_cout_transport))
+        config.masquage_cout_transport = bool(
+            raw.get("masquage_cout_transport", config.masquage_cout_transport)
+        )
         gabarits = raw.get("gabarits_impression", {})
         config.gabarits_impression = {
             key: ImpressionModele(
@@ -115,5 +127,3 @@ def load_settings(config_path: Path | None = None) -> Settings:
         base_dir=Path.cwd(),
         config=config,
     )
-
-

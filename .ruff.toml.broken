@@ -1,0 +1,6 @@
+[extend-ignore]
+rules = ["E402", "E741"]
+
+exclude = [".venv", "build", "dist", "roma_suivi/__pycache__"]
+
+line-length = 88

@@ -4,7 +4,14 @@ from typing import List, Dict
 
 from PyQt5.QtCore import Qt, QSortFilterProxyModel, QRegExp
 from PyQt5.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QComboBox, QTableView, QPushButton
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QLabel,
+    QComboBox,
+    QTableView,
+    QPushButton,
 )
 from PyQt5.QtGui import QStandardItemModel, QStandardItem
 
@@ -19,12 +26,19 @@ from src.ui.row_color_delegate import RowColorDelegate
 # HEADERS: internal keys used to map row values. For user-facing labels we
 # will show 'Référence' instead of 'id' where appropriate.
 HEADERS: List[str] = [
-    "id", "description", "expediteur", "destinataire",
-    "statut", "date_prevue", "date_envoi"
+    "id",
+    "description",
+    "expediteur",
+    "destinataire",
+    "statut",
+    "date_prevue",
+    "date_envoi",
 ]
+
 
 class EnvoisTable(QWidget):
     """Widget autonome: recherche + filtre statut + tri + couleurs."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -40,12 +54,16 @@ class EnvoisTable(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(QLabel("Recherche:"))
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Référence / description / expéditeur / destinataire ...")
+        self.search.setPlaceholderText(
+            "Référence / description / expéditeur / destinataire ..."
+        )
         bar.addWidget(self.search, 1)
 
         bar.addWidget(QLabel("Statut:"))
         self.cb_status = QComboBox()
-        self.cb_status.addItems(["(Tous)", "Nouveau", "En attente", "Action requise", "Conforme"])
+        self.cb_status.addItems(
+            ["(Tous)", "Nouveau", "En attente", "Action requise", "Conforme"]
+        )
         bar.addWidget(self.cb_status)
 
         self.btn_refresh = QPushButton("Rafraîchir")
@@ -60,7 +78,9 @@ class EnvoisTable(QWidget):
         # modèle (vide pour l’instant)
         self.model = QStandardItemModel(0, len(HEADERS), self)
         # display user-friendly header labels: replace internal 'id' with 'Référence'
-        display_headers = ["Référence" if h == "id" else h.capitalize() for h in HEADERS]
+        display_headers = [
+            "Référence" if h == "id" else h.capitalize() for h in HEADERS
+        ]
         self.model.setHorizontalHeaderLabels(display_headers)
 
         # proxy filtre + tri
@@ -83,10 +103,15 @@ class EnvoisTable(QWidget):
     # ---------- Data ----------
     def reload_data(self):
         """Recharge les lignes depuis la base et remplit le modèle."""
-        rows: List[Dict] = self.ds.get_envois(limit=500)  # tu pourras ajouter order_by plus tard
+        rows: List[Dict] = self.ds.get_envois(
+            limit=500
+        )  # tu pourras ajouter order_by plus tard
         self.model.removeRows(0, self.model.rowCount())
         for r in rows:
-            items = [QStandardItem("" if r.get(h) is None else str(r.get(h))) for h in HEADERS]
+            items = [
+                QStandardItem("" if r.get(h) is None else str(r.get(h)))
+                for h in HEADERS
+            ]
             self.model.appendRow(items)
         self.table.resizeColumnsToContents()
         self._apply_filters()
@@ -98,9 +123,12 @@ class EnvoisTable(QWidget):
 
         wanted = self.cb_status.currentText()
         if wanted == "(Tous)":
+
             def accepts(row, parent):
                 return QSortFilterProxyModel.filterAcceptsRow(self.proxy, row, parent)
+
         else:
+
             def accepts(row, parent):
                 if not QSortFilterProxyModel.filterAcceptsRow(self.proxy, row, parent):
                     return False

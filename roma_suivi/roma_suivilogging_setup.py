@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """Configuration du logging rotatif local et distant."""
 
 
@@ -10,7 +11,9 @@ from typing import Optional
 from .datastore.base import DataStoreBase
 
 
-def configure_logging(base_dir: Path, remote_store: Optional[DataStoreBase] = None) -> logging.Logger:
+def configure_logging(
+    base_dir: Path, remote_store: Optional[DataStoreBase] = None
+) -> logging.Logger:
     """Configure un logger rotatif et retourne l'instance."""
 
     logs_dir = base_dir / "logs"
@@ -21,7 +24,9 @@ def configure_logging(base_dir: Path, remote_store: Optional[DataStoreBase] = No
     logger.setLevel(logging.INFO)
 
     if not any(isinstance(h, RotatingFileHandler) for h in logger.handlers):
-        handler = RotatingFileHandler(log_file, maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+        handler = RotatingFileHandler(
+            log_file, maxBytes=1_000_000, backupCount=5, encoding="utf-8"
+        )
         formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
         handler.setFormatter(formatter)
         logger.addHandler(handler)
@@ -30,10 +35,10 @@ def configure_logging(base_dir: Path, remote_store: Optional[DataStoreBase] = No
 
     if remote_store:
         try:
-            remote_store.log_audit("systeme", "-", "startup", "system", {"message": "Client dÃ©marrÃ©"})
+            remote_store.log_audit(
+                "systeme", "-", "startup", "system", {"message": "Client dÃ©marrÃ©"}
+            )
         except Exception:  # pragma: no cover - tolÃ©rÃ© sans rÃ©seau
             logger.warning("Audit Supabase indisponible")
 
     return logger
-
-

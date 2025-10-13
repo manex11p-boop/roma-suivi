@@ -1,19 +1,23 @@
 ﻿from __future__ import annotations
-import sys, pathlib, importlib, glob
+import sys
+import pathlib
+import importlib
+import glob
 from PyQt5.QtWidgets import QApplication
 
 ROOT = pathlib.Path(__file__).resolve().parent
-SRC  = ROOT / "src"
+SRC = ROOT / "src"
 for p in (ROOT, SRC):
     if p.exists() and str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
 CANDIDATES = [
-    ("src.main_app", "main"),              # notre squelette standard
+    ("src.main_app", "main"),  # notre squelette standard
     ("main_app", "main"),
-    ("src.roma_suivimain_window", None),   # ton projet actuel probable
+    ("src.roma_suivimain_window", None),  # ton projet actuel probable
     ("roma_suivimain_window", None),
 ]
+
 
 def launch_from_module(modname: str, entry: str | None):
     m = importlib.import_module(modname)
@@ -30,6 +34,7 @@ def launch_from_module(modname: str, entry: str | None):
         if hasattr(m, name) and callable(getattr(m, name)):
             return getattr(m, name)()
     raise ImportError(f"Aucun point d'entrée utilisable dans {modname}")
+
 
 if __name__ == "__main__":
     last_err = None
@@ -48,4 +53,6 @@ if __name__ == "__main__":
         except Exception as e:
             last_err = e
 
-    raise SystemExit(f"Impossible de trouver un point d'entrée. Dernière erreur: {last_err}")
+    raise SystemExit(
+        f"Impossible de trouver un point d'entrée. Dernière erreur: {last_err}"
+    )

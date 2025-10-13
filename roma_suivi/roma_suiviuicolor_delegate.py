@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """Delegate Qt pour la coloration conditionnelle des envois."""
 
 
@@ -23,5 +24,3 @@ class RowColorDelegate(QStyledItemDelegate):
             hex_color = determiner_couleur(shipment, self.config)
             option.backgroundBrush = QBrush(QColor(hex_color))
         super().paint(painter, option, index)
-
-

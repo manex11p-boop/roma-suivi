@@ -1,7 +1,12 @@
 from datetime import date, datetime, timedelta
 
 from roma_suivi.config import RomaConfig
-from roma_suivi.models.shipment import Shipment, badge_urgent, calculer_delai, determiner_couleur
+from roma_suivi.models.shipment import (
+    Shipment,
+    badge_urgent,
+    calculer_delai,
+    determiner_couleur,
+)
 
 
 def make_shipment(**kwargs):
@@ -42,8 +47,13 @@ def test_couleur_nouveau():
 
 def test_couleur_retard():
     config = RomaConfig()
-    shipment = make_shipment(statut="En attente", date_prevue=(date.today() - timedelta(days=1)).isoformat())
-    assert determiner_couleur(shipment, config) == config.couleurs_statuts["Action requise"]
+    shipment = make_shipment(
+        statut="En attente", date_prevue=(date.today() - timedelta(days=1)).isoformat()
+    )
+    assert (
+        determiner_couleur(shipment, config)
+        == config.couleurs_statuts["Action requise"]
+    )
 
 
 def test_couleur_conforme():

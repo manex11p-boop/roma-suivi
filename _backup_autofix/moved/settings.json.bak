@@ -1,0 +1,4 @@
+{
+  "backup": "auto-backup of settings.json",
+  "original_keys": ["task.allowAutomaticTasks","security.workspace.trust.enabled","terminal.integrated.confirmOnExit","git.confirmSync","window.confirmBeforeClose"]
+}

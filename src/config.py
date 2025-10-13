@@ -23,11 +23,13 @@ ROOT_DIR: Path = SRC_DIR.parent
 if load_dotenv and find_dotenv:
     load_dotenv(find_dotenv(), override=True)
 
+
 def _env_bool(name: str, default: bool = False) -> bool:
     v = os.getenv(name)
     if v is None:
         return default
     return str(v).strip().lower() in ("1", "true", "yes", "on")
+
 
 def _resolve_to_root(p: str | os.PathLike[str]) -> Path:
     p = Path(p)
@@ -35,11 +37,14 @@ def _resolve_to_root(p: str | os.PathLike[str]) -> Path:
         p = ROOT_DIR / p
     return p.resolve()
 
+
 # Variables principales (local)
 ROMA_DATASTORE: str = os.getenv("ROMA_DATASTORE", "sqlite").strip().lower()
 DB_PATH: Path = _resolve_to_root(os.getenv("DB_PATH", "roma.db"))
 LOG_DIR: Path = _resolve_to_root(os.getenv("LOG_DIR", ROOT_DIR / "logs"))
-EXPORT_DIR: Path = _resolve_to_root(os.getenv("EXPORT_DIR", ROOT_DIR / "dist" / "exports"))
+EXPORT_DIR: Path = _resolve_to_root(
+    os.getenv("EXPORT_DIR", ROOT_DIR / "dist" / "exports")
+)
 APP_DEBUG: bool = _env_bool("APP_DEBUG", False)
 
 # Paramètres métiers utiles
@@ -50,12 +55,15 @@ ALLOWED_STATUSES = ("Nouveau", "En attente", "Action requise", "Conforme")
 for _d in (LOG_DIR, EXPORT_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
+
 # Petits helpers
 def project_root() -> Path:
     return ROOT_DIR
 
+
 def db_file() -> Path:
     return DB_PATH
+
 
 if __name__ == "__main__":
     print("[config] ROOT_DIR     =", ROOT_DIR)

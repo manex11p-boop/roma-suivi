@@ -2,7 +2,9 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Tuple
 
 
-def strip_internal_id(headers: List[str], rows: List[List]) -> Tuple[List[str], List[List]]:
+def strip_internal_id(
+    headers: List[str], rows: List[List]
+) -> Tuple[List[str], List[List]]:
     """Return headers and rows with the internal id column removed (first column).
 
     If headers is empty or None, returns them unchanged.

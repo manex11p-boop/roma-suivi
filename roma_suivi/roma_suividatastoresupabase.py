@@ -1,4 +1,5 @@
 ﻿from __future__ import annotations
+
 """IntÃ©gration Supabase Postgres."""
 
 
@@ -21,7 +22,9 @@ class SupabaseDataStore(DataStoreBase):
         # Rien Ã  faire cÃ´tÃ© client, Supabase gÃ¨re le schÃ©ma
         return None
 
-    def list_shipments(self, filters: Optional[Dict[str, str]] = None) -> List[Shipment]:
+    def list_shipments(
+        self, filters: Optional[Dict[str, str]] = None
+    ) -> List[Shipment]:
         query = self.client.table("envois").select("*")
         if filters:
             for key, value in filters.items():
@@ -30,8 +33,14 @@ class SupabaseDataStore(DataStoreBase):
         return [Shipment.from_dict(item) for item in response.data or []]
 
     def get_shipment(self, shipment_id: str) -> Optional[Shipment]:
-        response = self.client.table("envois").select("*").eq("id", shipment_id).limit(1).execute()
-        data = (response.data or [])
+        response = (
+            self.client.table("envois")
+            .select("*")
+            .eq("id", shipment_id)
+            .limit(1)
+            .execute()
+        )
+        data = response.data or []
         return Shipment.from_dict(data[0]) if data else None
 
     def upsert_shipment(self, shipment: Shipment) -> Shipment:
@@ -42,17 +51,23 @@ class SupabaseDataStore(DataStoreBase):
         self.client.table("envois").delete().eq("id", shipment_id).execute()
 
     def list_users(self) -> List[User]:
-        response = self.client.table("utilisateurs").select("*").eq("actif", True).execute()
+        response = (
+            self.client.table("utilisateurs").select("*").eq("actif", True).execute()
+        )
         return [User(**item) for item in response.data or []]
 
-    def log_audit(self, objet: str, objet_id: str, action: str, par_user: str, details: Dict) -> None:
-        self.client.table("audit_log").insert({
-            "objet": objet,
-            "objet_id": objet_id,
-            "action": action,
-            "par_user": par_user,
-            "details": details,
-        }).execute()
+    def log_audit(
+        self, objet: str, objet_id: str, action: str, par_user: str, details: Dict
+    ) -> None:
+        self.client.table("audit_log").insert(
+            {
+                "objet": objet,
+                "objet_id": objet_id,
+                "action": action,
+                "par_user": par_user,
+                "details": details,
+            }
+        ).execute()
 
     def sync_changes(self, payloads: Iterable[Dict]) -> None:
         for payload in payloads:
@@ -62,5 +77,3 @@ class SupabaseDataStore(DataStoreBase):
                 self.delete_shipment(data.get("id"))
             else:
                 self.upsert_shipment(Shipment.from_dict(data))
-
-

@@ -1,0 +1,9 @@
+# Ignore backups and build artifacts
+backups/
+*.bak
+*.backup.py
+*.conflict.bak
+build/
+roma_suivi/*.py.bak
+__pycache__/
+*.pyc

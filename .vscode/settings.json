@@ -1,7 +1,4 @@
 {
-  "task.allowAutomaticTasks": "on",
-  "security.workspace.trust.enabled": false,
-  "terminal.integrated.confirmOnExit": "never",
-  "git.confirmSync": false,
-  "window.confirmBeforeClose": "never"
+  "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+  "python.analysis.typeCheckingMode": "basic"
 }

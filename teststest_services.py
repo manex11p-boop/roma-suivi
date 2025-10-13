@@ -1,7 +1,11 @@
 from datetime import datetime, timedelta
 
 from roma_suivi.models.shipment import Shipment
-from roma_suivi.services import fusionner_commentaires, importer_csv, merge_last_write_wins
+from roma_suivi.services import (
+    fusionner_commentaires,
+    importer_csv,
+    merge_last_write_wins,
+)
 
 
 def test_importer_csv_ignore_incomplet():
@@ -42,7 +46,13 @@ def test_merge_last_write_wins():
         "updated_at": (datetime.utcnow() - timedelta(days=1)).isoformat(),
     }
     local = Shipment.from_dict(base)
-    distant = Shipment.from_dict({**base, "commentaire_reception": "Nouvelle info", "updated_at": datetime.utcnow().isoformat()})
+    distant = Shipment.from_dict(
+        {
+            **base,
+            "commentaire_reception": "Nouvelle info",
+            "updated_at": datetime.utcnow().isoformat(),
+        }
+    )
     merged = merge_last_write_wins(local, distant)
     assert merged.commentaire_reception == "Nouvelle info"
 
@@ -74,7 +84,11 @@ def test_fusionner_commentaires():
         "updated_at": datetime.utcnow().isoformat(),
     }
     local = Shipment.from_dict(base)
-    distant = Shipment.from_dict({**base, "quantite_recue": 5, "commentaire_reception": "Dist"})
+    distant = Shipment.from_dict(
+        {**base, "quantite_recue": 5, "commentaire_reception": "Dist"}
+    )
     fusion = fusionner_commentaires(local, distant)
     assert fusion.quantite_recue == 5
-    assert "Loc" in fusion.commentaire_reception and "Dist" in fusion.commentaire_reception
+    assert (
+        "Loc" in fusion.commentaire_reception and "Dist" in fusion.commentaire_reception
+    )

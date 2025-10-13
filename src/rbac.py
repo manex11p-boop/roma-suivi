@@ -45,13 +45,13 @@ def apply_permissions(win: Any, user_level: Any) -> None:
     if lvl not in (1, 2, 3, 4):
         lvl = 4
 
-    tabs = _get(win, 'tabs')
+    tabs = _get(win, "tabs")
 
     def _show_tab(i: int):
         if tabs is None:
             return
         try:
-            if hasattr(tabs, 'setTabVisible'):
+            if hasattr(tabs, "setTabVisible"):
                 tabs.setTabVisible(i, True)
             else:
                 tabs.setTabEnabled(i, True)
@@ -62,7 +62,7 @@ def apply_permissions(win: Any, user_level: Any) -> None:
         if tabs is None:
             return
         try:
-            if hasattr(tabs, 'setTabVisible'):
+            if hasattr(tabs, "setTabVisible"):
                 tabs.setTabVisible(i, False)
             else:
                 tabs.setTabEnabled(i, False)
@@ -78,7 +78,7 @@ def apply_permissions(win: Any, user_level: Any) -> None:
         except Exception:
             # some widgets expose setReadOnly instead
             try:
-                if hasattr(w, 'setReadOnly'):
+                if hasattr(w, "setReadOnly"):
                     w.setReadOnly(not bool(val))
             except Exception:
                 pass
@@ -116,22 +116,42 @@ def apply_permissions(win: Any, user_level: Any) -> None:
         except Exception:
             pass
 
-    for b in ('bt_save', 'btn_rec', 'btn_del', 'btn_csv', 'btn_pdf', 'btn_late', 'btn_export_excel'):
+    for b in (
+        "bt_save",
+        "btn_rec",
+        "btn_del",
+        "btn_csv",
+        "btn_pdf",
+        "btn_late",
+        "btn_export_excel",
+    ):
         _show(b)
-    for b in ('btn_create', 'btn_update', 'btn_delete'):
+    for b in ("btn_create", "btn_update", "btn_delete"):
         _show(b)
 
     # create form editable by default
     try:
-        fields = ('in_id', 'in_type', 'in_desc', 'in_qprev', 'in_exped', 'in_dest',
-                  'in_addr', 'in_prevdate', 'in_delay', 'in_poids', 'in_transp',
-                  'in_mode', 'in_cout')
+        fields = (
+            "in_id",
+            "in_type",
+            "in_desc",
+            "in_qprev",
+            "in_exped",
+            "in_dest",
+            "in_addr",
+            "in_prevdate",
+            "in_delay",
+            "in_poids",
+            "in_transp",
+            "in_mode",
+            "in_cout",
+        )
         for f in fields:
             w = _get(win, f)
             if w is None:
                 continue
             try:
-                if hasattr(w, 'setReadOnly'):
+                if hasattr(w, "setReadOnly"):
                     w.setReadOnly(False)
                 else:
                     w.setEnabled(True)
@@ -145,7 +165,7 @@ def apply_permissions(win: Any, user_level: Any) -> None:
 
     # ADMIN: full access
     if lvl == 1:
-        _enable('btn_del', True)
+        _enable("btn_del", True)
         return
 
     # DIRECTION
@@ -161,19 +181,19 @@ def apply_permissions(win: Any, user_level: Any) -> None:
             except Exception:
                 pass
 
-        _enable('bt_save', False)
-        _enable('btn_rec', False)
-        _hide('btn_del')
-        _enable('btn_csv', True)
-        _enable('btn_pdf', True)
-        _enable('btn_late', True)
-        _enable('btn_export_excel', True)
-        _enable('btn_create', False)
-        _enable('btn_update', False)
-        _enable('btn_delete', False)
-        _enable('u_name', False)
-        _enable('u_pwd', False)
-        _enable('u_lvl', False)
+        _enable("bt_save", False)
+        _enable("btn_rec", False)
+        _hide("btn_del")
+        _enable("btn_csv", True)
+        _enable("btn_pdf", True)
+        _enable("btn_late", True)
+        _enable("btn_export_excel", True)
+        _enable("btn_create", False)
+        _enable("btn_update", False)
+        _enable("btn_delete", False)
+        _enable("u_name", False)
+        _enable("u_pwd", False)
+        _enable("u_lvl", False)
 
         # make form read-only for direction
         try:
@@ -182,7 +202,7 @@ def apply_permissions(win: Any, user_level: Any) -> None:
                 if w is None:
                     continue
                 try:
-                    if hasattr(w, 'setReadOnly'):
+                    if hasattr(w, "setReadOnly"):
                         w.setReadOnly(True)
                     else:
                         w.setEnabled(False)
@@ -209,21 +229,21 @@ def apply_permissions(win: Any, user_level: Any) -> None:
             except Exception:
                 pass
 
-        _enable('bt_save', True)
-        _enable('btn_rec', True)
-        _hide('btn_del')
-        _enable('btn_csv', True)
-        _enable('btn_late', True)
-        _enable('btn_pdf', False)
+        _enable("bt_save", True)
+        _enable("btn_rec", True)
+        _hide("btn_del")
+        _enable("btn_csv", True)
+        _enable("btn_late", True)
+        _enable("btn_pdf", False)
 
         # Cadre may create and modify users BUT only as level 4 (operators).
         # Enforce UI: restrict u_lvl choices to a single '4 - Opérateurs' and disable the widget.
-        u_lvl = _get(win, 'u_lvl')
+        u_lvl = _get(win, "u_lvl")
         if u_lvl is not None:
             try:
-                if hasattr(u_lvl, 'clear') and hasattr(u_lvl, 'addItems'):
+                if hasattr(u_lvl, "clear") and hasattr(u_lvl, "addItems"):
                     u_lvl.clear()
-                    u_lvl.addItems(['4 - Opérateurs'])
+                    u_lvl.addItems(["4 - Opérateurs"])
                     try:
                         u_lvl.setCurrentIndex(0)
                     except Exception:
@@ -231,7 +251,7 @@ def apply_permissions(win: Any, user_level: Any) -> None:
                 else:
                     try:
                         # combobox-like alternatives
-                        u_lvl.setCurrentText('4 - Opérateurs')
+                        u_lvl.setCurrentText("4 - Opérateurs")
                     except Exception:
                         pass
                 u_lvl.setEnabled(False)
@@ -241,11 +261,11 @@ def apply_permissions(win: Any, user_level: Any) -> None:
                 except Exception:
                     pass
 
-        _enable('btn_create', True)
-        _enable('btn_update', True)
-        _enable('btn_delete', False)
-        _enable('u_name', True)
-        _enable('u_pwd', True)
+        _enable("btn_create", True)
+        _enable("btn_update", True)
+        _enable("btn_delete", False)
+        _enable("u_name", True)
+        _enable("u_pwd", True)
 
         return
 
@@ -260,9 +280,8 @@ def apply_permissions(win: Any, user_level: Any) -> None:
         except Exception:
             pass
 
-    _enable('btn_rec', True)
-    _hide('btn_del')
-    _enable('btn_csv', False)
-    _enable('btn_pdf', False)
-    _enable('btn_late', False)
-
+    _enable("btn_rec", True)
+    _hide("btn_del")
+    _enable("btn_csv", False)
+    _enable("btn_pdf", False)
+    _enable("btn_late", False)

@@ -31,7 +31,10 @@ CREATE TABLE IF NOT EXISTS envois (
 
 
 SQL_INDEXES: List[Tuple[str, str]] = [
-    ("idx_envois_statut", "CREATE INDEX IF NOT EXISTS idx_envois_statut ON envois(statut)"),
+    (
+        "idx_envois_statut",
+        "CREATE INDEX IF NOT EXISTS idx_envois_statut ON envois(statut)",
+    ),
 ]
 
 

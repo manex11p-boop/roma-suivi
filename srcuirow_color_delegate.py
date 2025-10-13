@@ -30,9 +30,10 @@ STATUS_COL_NAME = "statut"
 DATEPREVUE_COL_NAME = "date_prevue"
 
 # Couleurs
-COLOR_RED    = QColor(220, 70, 70)
+COLOR_RED = QColor(220, 70, 70)
 COLOR_ORANGE = QColor(245, 160, 60)
-COLOR_GREEN  = QColor(80, 170, 80)
+COLOR_GREEN = QColor(80, 170, 80)
+
 
 class RowColorDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):

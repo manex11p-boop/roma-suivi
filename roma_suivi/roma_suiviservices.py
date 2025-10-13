@@ -1,11 +1,13 @@
 ﻿from __future__ import annotations
+
 """Services mÃ©tiers : import/export et fusion de conflits."""
 
 
+# ruff: noqa: E402
 import csv
 import io
 from datetime import datetime
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, List, Tuple
 
 from .models.shipment import Shipment
 
@@ -34,8 +36,16 @@ def importer_csv(contenu: str) -> Tuple[List[Shipment], List[Dict[str, str]]]:
 def merge_last_write_wins(local: Shipment, distant: Shipment) -> Shipment:
     """RÃ©sout un conflit en gardant la version la plus rÃ©cente."""
 
-    local_updated = local.updated_at if isinstance(local.updated_at, datetime) else datetime.fromisoformat(str(local.updated_at))
-    distant_updated = distant.updated_at if isinstance(distant.updated_at, datetime) else datetime.fromisoformat(str(distant.updated_at))
+    local_updated = (
+        local.updated_at
+        if isinstance(local.updated_at, datetime)
+        else datetime.fromisoformat(str(local.updated_at))
+    )
+    distant_updated = (
+        distant.updated_at
+        if isinstance(distant.updated_at, datetime)
+        else datetime.fromisoformat(str(distant.updated_at))
+    )
     return distant if distant_updated >= local_updated else local
 
 
@@ -44,11 +54,14 @@ def fusionner_commentaires(local: Shipment, distant: Shipment) -> Shipment:
 
     merged = local.to_dict()
     merged["quantite_recue"] = max(local.quantite_recue, distant.quantite_recue)
-    merged["commentaire_reception"] = "\n".join(filter(None, {
-        str(local.commentaire_reception).strip(),
-        str(distant.commentaire_reception).strip(),
-    }))
+    merged["commentaire_reception"] = "\n".join(
+        filter(
+            None,
+            {
+                str(local.commentaire_reception).strip(),
+                str(distant.commentaire_reception).strip(),
+            },
+        )
+    )
     merged["updated_at"] = max(str(local.updated_at), str(distant.updated_at))
     return Shipment.from_dict(merged)
-
-

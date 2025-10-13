@@ -90,13 +90,36 @@ class Shipment:
             cout_transport=_parse_float(data.get("cout_transport", 0.0)),
             created_at=_parse_datetime(data.get("created_at")),
             updated_at=_parse_datetime(data.get("updated_at")),
-            metadata={k: v for k, v in data.items() if k not in {
-                "id", "type", "description", "expediteur", "destinataire", "adresse",
-                "date_envoi", "date_prevue", "statut", "quantite_prevue", "quantite_recue",
-                "ecart", "delai_calcule", "receptionnaire", "date_reception",
-                "commentaire_reception", "etat_reception", "poids_kg", "transporteur",
-                "mode", "cout_transport", "created_at", "updated_at"
-            }}
+            metadata={
+                k: v
+                for k, v in data.items()
+                if k
+                not in {
+                    "id",
+                    "type",
+                    "description",
+                    "expediteur",
+                    "destinataire",
+                    "adresse",
+                    "date_envoi",
+                    "date_prevue",
+                    "statut",
+                    "quantite_prevue",
+                    "quantite_recue",
+                    "ecart",
+                    "delai_calcule",
+                    "receptionnaire",
+                    "date_reception",
+                    "commentaire_reception",
+                    "etat_reception",
+                    "poids_kg",
+                    "transporteur",
+                    "mode",
+                    "cout_transport",
+                    "created_at",
+                    "updated_at",
+                }
+            },
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -117,15 +140,25 @@ class Shipment:
             "ecart": self.ecart,
             "delai_calcule": self.delai_calcule,
             "receptionnaire": self.receptionnaire,
-            "date_reception": self.date_reception.isoformat() if self.date_reception else None,
+            "date_reception": (
+                self.date_reception.isoformat() if self.date_reception else None
+            ),
             "commentaire_reception": self.commentaire_reception,
             "etat_reception": self.etat_reception,
             "poids_kg": self.poids_kg,
             "transporteur": self.transporteur,
             "mode": self.mode,
             "cout_transport": self.cout_transport,
-            "created_at": self.created_at.isoformat() if isinstance(self.created_at, datetime) else str(self.created_at),
-            "updated_at": self.updated_at.isoformat() if isinstance(self.updated_at, datetime) else str(self.updated_at),
+            "created_at": (
+                self.created_at.isoformat()
+                if isinstance(self.created_at, datetime)
+                else str(self.created_at)
+            ),
+            "updated_at": (
+                self.updated_at.isoformat()
+                if isinstance(self.updated_at, datetime)
+                else str(self.updated_at)
+            ),
             **self.metadata,
         }
 
@@ -162,5 +195,3 @@ def badge_urgent(shipment: Shipment, config: RomaConfig) -> bool:
         return False
     retard = (date.today() - shipment.date_prevue).days
     return retard > max(0, config.seuil_retard_jours)
-
-
