@@ -1,0 +1,13 @@
+[tool.ruff]
+exclude = ["_backup_autofix", "backups", "build", "dist", ".venv"]
+select = ["F821", "E402"]
+
+# ruff configuration for this repository
+# Temporarily ignore E402 (module-level import not at top of file)
+# so we can focus on undefined-name (F821) and other functional issues.
+extend-ignore = ["E402"]
+
+# You can add more configuration later (line-length, plugins, select/ignore lists).
+# Original/verbose config was moved to .ruff.toml.broken for safekeeping.
+
+
