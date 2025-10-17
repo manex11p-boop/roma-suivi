@@ -1,31 +1,15 @@
-{
+﻿{
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Créer venv (.venv)",
+      "label": "Run ROMA",
       "type": "shell",
-      "command": "python -m venv .venv",
-      "problemMatcher": []
-    },
-    {
-      "label": "Installer dépendances",
-      "type": "shell",
-      "command": ".venv\\Scripts\\python -m pip install --upgrade pip && .venv\\Scripts\\pip install -r requirements.txt",
-      "problemMatcher": [],
-      "dependsOn": ["Créer venv (.venv)"]
-    },
-    {
-      "label": "ROMA: Lancer (SQLite)",
-      "type": "shell",
-      "command": ".venv\\Scripts\\python main_app.py",
-      "options": { "env": { "ROMA_DATASTORE": "sqlite" } },
-      "problemMatcher": []
-    },
-    {
-      "label": "ROMA: Lancer (Supabase)",
-      "type": "shell",
-      "command": ".venv\\Scripts\\python main_app.py",
-      "options": { "env": { "ROMA_DATASTORE": "supabase" } },
+      "command": "powershell",
+      "args": [
+        "-NoProfile","-ExecutionPolicy","Bypass",
+        "-Command",
+        "Qt5Agg='Qt5Agg'; "C:\Users\hp\Desktop\SUIVI_clean\\.venv\\Scripts\\python.exe" "C:\Users\hp\Desktop\SUIVI_clean\\main_app.py""
+      ],
       "problemMatcher": []
     }
   ]
