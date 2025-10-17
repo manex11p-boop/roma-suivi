@@ -286,5 +286,29 @@
     "Transporteur": "lmlmlml",
     "Mode": "Route",
     "Coût transport": 500.0
+  },
+  {
+    "ID": "e9b86838-1fa5-455e-8146-003b5215f2de",
+    "Type": "Pièces",
+    "Référence": "zzzzzzzzzzzzzz",
+    "Description": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "Expéditeur": "admin",
+    "Destinataire": "zzzzzz",
+    "Adresse": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "Date d'envoi": "2025-10-09",
+    "Statut": "Clôturé",
+    "Qté prévue": 50,
+    "Qté reçue": 50,
+    "Écart": 0,
+    "Délai (calculé)": "",
+    "Réceptionnaire": "admin",
+    "Date de réception": "2025-10-10",
+    "Commentaire réception": "\n",
+    "État réception": "",
+    "Date prévue": "2025-10-09",
+    "Poids (kg)": 50.0,
+    "Transporteur": "zzz",
+    "Mode": "Route",
+    "Coût transport": 600.0
   }
 ]
