@@ -623,6 +623,7 @@ def ensure_envois_schema(conn):
         "etat_reception": "ALTER TABLE envois ADD COLUMN etat_reception TEXT",
         "qte_recue": "ALTER TABLE envois ADD COLUMN qte_recue INTEGER",
         "ecart": "ALTER TABLE envois ADD COLUMN ecart INTEGER",
+        "commentaire_recp": "ALTER TABLE envois ADD COLUMN commentaire_recp TEXT",
     }
 
     for col_name, ddl_statement in columns_to_add.items():
