@@ -727,12 +727,42 @@ class FirebaseManager:
             idx = {header: i for i, header in enumerate(headers)}
 
             for row in rows:
-                if str(safe_get_column(row, idx, "id", "")) == str(envoi_id):
-                    # Convertir la ligne en dictionnaire pour faciliter l'usage
+                # ✅ CORRECTION : Utiliser "ID" (français) pour la recherche dans idx
+                if str(safe_get_column(row, idx, "ID", "")) == str(envoi_id):
+                    # ✅ CORRECTION : Convertir les en-têtes français vers les noms de colonnes DB 
+                    # Mapping des en-têtes d'affichage vers les noms de colonnes de base de données
+                    header_to_db_mapping = {
+                        "ID": "id",
+                        "Type": "type", 
+                        "Référence": "reference",
+                        "Description": "description",
+                        "Expéditeur": "expediteur",
+                        "Destinataire": "destinataire",
+                        "Adresse": "adresse",
+                        "Date d'envoi": "date_envoi",
+                        "Statut": "statut",
+                        "Qté prévue": "quantite_prevue",
+                        "Qté reçue": "quantite_receptionnee", 
+                        "Écart": "ecart",
+                        "Délai (calculé)": "delai_calcule",
+                        "Réceptionnaire": "receptionnaire",
+                        "Date de réception": "date_reception",
+                        "Commentaire réception": "commentaire_recep",
+                        "État réception": "etat_reception",
+                        "Date prévue": "date_prevue",
+                        "Poids (kg)": "poids_kg",
+                        "Transporteur": "transporteur",
+                        "Mode": "mode",
+                        "Coût transport": "cout_transport",
+                    }
+                    
+                    # Convertir la ligne en dictionnaire avec les bons noms de colonnes
                     envoi_dict = {}
                     for header, col_idx in idx.items():
                         if col_idx < len(row):
-                            envoi_dict[header] = row[col_idx]
+                            # Utiliser le nom de colonne DB si mapping existe, sinon le header original
+                            db_column_name = header_to_db_mapping.get(header, header.lower())
+                            envoi_dict[db_column_name] = row[col_idx]
                     return envoi_dict
             return None
         except Exception as e:
@@ -1233,12 +1263,12 @@ class MainWindow(QMainWindow):
                                 except (ValueError, TypeError):
                                     delai_calcule = ""
 
-                            # ✅ CORRECTION : Calcul de l'écart
-                            qte_prevue = safe_numeric(envoi.get("quantite_prevue", 0), 0.0)
-                            qte_recue = safe_numeric(envoi.get("quantite_receptionnee", 0), 0.0)
+                            # ✅ CORRECTION : Calcul de l'écart avec VRAIS noms DB
+                            qte_prevue = safe_numeric(envoi.get("qte_prevue", 0), 0.0)
+                            qte_recue = safe_numeric(envoi.get("qte_recue", 0), 0.0)
                             ecart_calcule = qte_prevue - qte_recue if (qte_prevue > 0 or qte_recue > 0) else 0
                             
-                            # Construire ligne UI dans l'ordre attendu
+                            # Construire ligne UI dans l'ordre attendu - UTILISER LES VRAIS NOMS DB
                             ui_row = [
                                 envoi.get("id", ""),
                                 envoi.get("type", ""),
@@ -1255,12 +1285,12 @@ class MainWindow(QMainWindow):
                                 delai_calcule,
                                 envoi.get("receptionnaire", ""),
                                 envoi.get("date_reception", ""),
-                                envoi.get("commentaire_reception", ""),
-                                envoi.get("etat_reception", ""),
+                                envoi.get("commentaire_reception", ""),  # ✅ VRAI nom DB
+                                envoi.get("etat_reception", ""),  # ✅ VRAI nom DB
                                 envoi.get("date_prevue", ""),
                                 envoi.get("poids_kg", 0.0),
                                 envoi.get("transporteur", ""),
-                                envoi.get("mode", ""),  # ✅ CORRECTION DÉFINITIVE : Harmoniser 
+                                envoi.get("mode_transport", ""),  # ✅ CORRECTION : Utiliser VRAI nom DB
                                 envoi.get("cout_transport", 0.0),
                             ]
                             rows.append(ui_row)
@@ -1280,8 +1310,9 @@ class MainWindow(QMainWindow):
                         ):
                             payload["qte_recue"] = payload.pop("quantite_receptionnee")
 
-                        # Mapper les champs du payload vers le schéma canonique
+                        # Mapper les champs du payload vers le schéma canonique avec support ID
                         data = {
+                            "id": payload.get("id"),  # ✅ CORRECTION : Conserver l'ID du payload
                             "reference": payload.get("reference", ""),
                             "client": payload.get("destinataire", ""),
                             "type": payload.get(
@@ -1293,11 +1324,11 @@ class MainWindow(QMainWindow):
                             "adresse": payload.get("adresse", ""),
                             "date_envoi": payload.get("date_envoi", ""),
                             "statut": payload.get("statut", "En attente"),
-                            "qte_prevue": payload.get("quantite_prevue", 0),
+                            "qte_prevue": payload.get("quantite_prevue") or payload.get("qte_prevue", 0),  # ✅ Support des deux noms
                             "date_prevue": payload.get("date_prevue", ""),
                             "poids_kg": payload.get("poids_kg", 0),
                             "transporteur": payload.get("transporteur", ""),
-                            "mode_transport": payload.get("mode", ""),  # ✅ CORRECTION DÉFINITIVE : Mapper 'mode' vers 'mode_transport'
+                            "mode_transport": payload.get("mode") or payload.get("mode_transport", ""),  # ✅ Support des deux noms
                             "cout_transport": payload.get("cout_transport", 0),
                         }
 
@@ -1338,14 +1369,44 @@ class MainWindow(QMainWindow):
                         idx = {header: i for i, header in enumerate(headers)}
 
                         for row in rows:
-                            if str(safe_get_column(row, idx, "id", "")) == str(
+                            # ✅ CORRECTION : Utiliser "ID" (français) pour la recherche dans idx
+                            if str(safe_get_column(row, idx, "ID", "")) == str(
                                 envoi_id
                             ):
-                                # Convertir la ligne en dictionnaire
+                                # ✅ CORRECTION : Convertir les en-têtes français vers les noms de colonnes DB
+                                # Mapping des en-têtes d'affichage vers les noms de colonnes de base de données
+                                header_to_db_mapping = {
+                                    "ID": "id",
+                                    "Type": "type", 
+                                    "Référence": "reference",
+                                    "Description": "description",
+                                    "Expéditeur": "expediteur",
+                                    "Destinataire": "destinataire",
+                                    "Adresse": "adresse",
+                                    "Date d'envoi": "date_envoi",
+                                    "Statut": "statut",
+                                    "Qté prévue": "quantite_prevue",
+                                    "Qté reçue": "quantite_receptionnee", 
+                                    "Écart": "ecart",
+                                    "Délai (calculé)": "delai_calcule",
+                                    "Réceptionnaire": "receptionnaire",
+                                    "Date de réception": "date_reception",
+                                    "Commentaire réception": "commentaire_recep",
+                                    "État réception": "etat_reception",
+                                    "Date prévue": "date_prevue",
+                                    "Poids (kg)": "poids_kg",
+                                    "Transporteur": "transporteur",
+                                    "Mode": "mode",
+                                    "Coût transport": "cout_transport",
+                                }
+                                
+                                # Convertir la ligne en dictionnaire avec les bons noms de colonnes
                                 envoi_dict = {}
                                 for header, col_idx in idx.items():
                                     if col_idx < len(row):
-                                        envoi_dict[header] = row[col_idx]
+                                        # Utiliser le nom de colonne DB si mapping existe, sinon le header original
+                                        db_column_name = header_to_db_mapping.get(header, header.lower())
+                                        envoi_dict[db_column_name] = row[col_idx]
                                 return envoi_dict
                         return None
                     except Exception as e:
@@ -1932,14 +1993,44 @@ class MainWindow(QMainWindow):
                         idx = {header: i for i, header in enumerate(headers)}
 
                         for row in rows:
-                            if str(safe_get_column(row, idx, "id", "")) == str(
+                            # ✅ CORRECTION : Utiliser "ID" (français) pour la recherche dans idx
+                            if str(safe_get_column(row, idx, "ID", "")) == str(
                                 envoi_id
                             ):
-                                # Convertir la ligne en dictionnaire
+                                # ✅ CORRECTION : Convertir les en-têtes français vers les noms de colonnes DB
+                                # Mapping des en-têtes d'affichage vers les noms de colonnes de base de données
+                                header_to_db_mapping = {
+                                    "ID": "id",
+                                    "Type": "type", 
+                                    "Référence": "reference",
+                                    "Description": "description",
+                                    "Expéditeur": "expediteur",
+                                    "Destinataire": "destinataire",
+                                    "Adresse": "adresse",
+                                    "Date d'envoi": "date_envoi",
+                                    "Statut": "statut",
+                                    "Qté prévue": "quantite_prevue",
+                                    "Qté reçue": "quantite_receptionnee", 
+                                    "Écart": "ecart",
+                                    "Délai (calculé)": "delai_calcule",
+                                    "Réceptionnaire": "receptionnaire",
+                                    "Date de réception": "date_reception",
+                                    "Commentaire réception": "commentaire_recep",
+                                    "État réception": "etat_reception",
+                                    "Date prévue": "date_prevue",
+                                    "Poids (kg)": "poids_kg",
+                                    "Transporteur": "transporteur",
+                                    "Mode": "mode",
+                                    "Coût transport": "cout_transport",
+                                }
+                                
+                                # Convertir la ligne en dictionnaire avec les bons noms de colonnes
                                 envoi_dict = {}
                                 for header, col_idx in idx.items():
                                     if col_idx < len(row):
-                                        envoi_dict[header] = row[col_idx]
+                                        # Utiliser le nom de colonne DB si mapping existe, sinon le header original
+                                        db_column_name = header_to_db_mapping.get(header, header.lower())
+                                        envoi_dict[db_column_name] = row[col_idx]
                                 return envoi_dict
                         return None
                     except Exception as e:
@@ -3202,20 +3293,20 @@ class MainWindow(QMainWindow):
 
             qprev = safe_numeric(qprev_text, 0.0)
 
-            # Payload pour la mise à jour - ✅ CORRECTION DÉFINITIVE: utiliser les vrais noms de colonnes harmonisés
+            # Payload pour la mise à jour - ✅ CORRECTION DÉFINITIVE: utiliser les VRAIS noms de colonnes SQLite
             payload = {
-                "type": type_envoi,  # 'type' pas 'type_envoi'
-                "description": desc,
-                "reference": reference,
-                "quantite_prevue": qprev,  # ✅ CORRECTION DÉFINITIVE : Nom complet harmonisé
-                "expediteur": exp,
-                "destinataire": dest,
-                "adresse": addr,
-                "date_prevue": dprev,
-                "poids_kg": poids,
-                "transporteur": transp,
-                "mode": mode,  # 'mode' pas 'mode_transport'
-                "cout_transport": cout,
+                "type": type_envoi,  # ✅ DB: 'type' 
+                "description": desc,  # ✅ DB: 'description'
+                "reference": reference,  # ✅ DB: 'reference'
+                "qte_prevue": qprev,  # ✅ CORRECTION: DB utilise 'qte_prevue' pas 'quantite_prevue'
+                "expediteur": exp,  # ✅ DB: 'expediteur'
+                "destinataire": dest,  # ✅ DB: 'destinataire'
+                "adresse": addr,  # ✅ DB: 'adresse'
+                "date_prevue": dprev,  # ✅ DB: 'date_prevue'
+                "poids_kg": poids,  # ✅ DB: 'poids_kg'
+                "transporteur": transp,  # ✅ DB: 'transporteur'
+                "mode_transport": mode,  # ✅ CORRECTION: DB utilise 'mode_transport' pas 'mode'
+                "cout_transport": cout,  # ✅ DB: 'cout_transport'
             }
 
             # Mettre à jour dans la base de données
