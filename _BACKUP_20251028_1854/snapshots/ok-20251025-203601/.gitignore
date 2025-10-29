@@ -1,0 +1,15 @@
+﻿# venv / Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# VS Code
+.vscode/
+
+# sorties appli
+logs/
+dist/
+*.db
+.env
+_backups/

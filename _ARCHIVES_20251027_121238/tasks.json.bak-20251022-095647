@@ -1,0 +1,62 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Suivi (main)",
+      "type": "shell",
+      "command": "python",
+      "args": ["-m", "src.main"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backup: snapshot complet",
+      "type": "shell",
+      "command": "python",
+      "args": ["backup_project.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backup: vérifier (crée + contrôle)",
+      "type": "shell",
+      "command": "python",
+      "args": ["scripts/verify_backup_local.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backup: vérifier le dernier snapshot",
+      "type": "shell",
+      "command": "python",
+      "args": ["tools/verify_backup.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+    ,
+    {
+      "label": "Archives: compter",
+      "type": "shell",
+      "command": "python",
+      "args": ["scripts/check_archives.py"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Archives: exécuter archivage (maintenant)",
+      "type": "shell",
+      "command": "python",
+      "args": ["-c", "from src.tools.auto_archiver import run_auto_archive; import json; print(json.dumps(run_auto_archive(dry_run=False), indent=2))"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test UI: Archives",
+      "type": "shell",
+      "command": "python",
+      "args": ["-m", "src.ui.demo_table"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

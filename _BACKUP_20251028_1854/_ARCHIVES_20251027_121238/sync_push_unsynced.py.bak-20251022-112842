@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Script de push des enregistrements non synchronisés vers Supabase.
+
+Pousse tous les enregistrements locaux avec synced=0 ou NULL vers Supabase,
+incluant la colonne 'reference'.
+"""
+import json
+import pathlib
+import sys
+import sqlite3
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.supabase_client import SupabaseClient
+from src.config import db_file
+
+SQLITE_PATH = db_file()
+
+
+def get_unsynced(c, limit=100):
+    """Récupère les enregistrements non synchronisés (synced=0 ou NULL)."""
+    sql = """
+      SELECT id, reference, type, description, expediteur, destinataire, statut, etat_reception,
+             date_envoi, date_reception, poids, transporteur, mode, cout_transport, device_id
+      FROM envois
+      WHERE IFNULL(synced,0)=0
+      LIMIT ?
+    """
+    c.row_factory = sqlite3.Row
+    rows = c.execute(sql, (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def mark_synced(c, ids):
+    """Marque les enregistrements comme synchronisés."""
+    if not ids:
+        return 0
+    q = ",".join(["?"] * len(ids))
+    return c.execute(f"UPDATE envois SET synced=1 WHERE id IN ({q})", ids).rowcount
+
+
+def push_to_supabase(client, row):
+    """Pousse un enregistrement vers Supabase via upsert."""
+    payload = {
+        "id": row.get("id"),
+        "reference": row.get("reference"),
+        "type": row.get("type"),
+        "description": row.get("description"),
+        "expediteur": row.get("expediteur"),
+        "destinataire": row.get("destinataire"),
+        "statut": row.get("statut"),
+        "etat_reception": row.get("etat_reception"),
+        "date_envoi": row.get("date_envoi"),
+        "date_reception": row.get("date_reception"),
+        "poids": row.get("poids"),
+        "transporteur": row.get("transporteur"),
+        "mode": row.get("mode"),
+        "cout": row.get("cout_transport") or row.get("cout"),
+        "device_id": row.get("device_id"),
+    }
+
+    # Support des deux modes (client SDK ou requests)
+    if hasattr(client, "client") and client.client:
+        res = client.client.table("envois").upsert(payload, on_conflict="id").execute()
+    elif hasattr(client, "requests"):
+        # Mode requests fallback
+        import requests
+
+        headers = {**client._headers, "Prefer": "resolution=merge-duplicates"}
+        r = requests.post(
+            f"{client._rest_base}/envois", json=payload, headers=headers, timeout=10.0
+        )
+        r.raise_for_status()
+    else:
+        raise RuntimeError("SupabaseClient in unknown state")
+
+    return True
+
+
+def main():
+    out = {"status": "OK", "pushed": 0, "errors": []}
+
+    try:
+        client = SupabaseClient()
+    except Exception as e:
+        out["status"] = "ERROR"
+        out["error"] = f"Cannot initialize Supabase client: {e}"
+        print(json.dumps(out, ensure_ascii=False))
+        return
+
+    with sqlite3.connect(str(SQLITE_PATH)) as c:
+        rows = get_unsynced(c, limit=500)
+
+        if not rows:
+            print(json.dumps(out, ensure_ascii=False))
+            return
+
+        pushed_ids = []
+        for r in rows:
+            try:
+                push_to_supabase(client, r)
+                pushed_ids.append(r["id"])
+            except Exception as e:
+                out["errors"].append({"id": r.get("id"), "error": str(e)})
+
+        if pushed_ids:
+            out["pushed"] = len(pushed_ids)
+            mark_synced(c, pushed_ids)
+            c.commit()
+
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

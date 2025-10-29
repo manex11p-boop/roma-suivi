@@ -1,284 +1,203 @@
+﻿# -*- coding: utf-8 -*-
 """Minimal Supabase wrapper for ROMA Logistics.
 
 Requires python-dotenv to load .env and supabase client from supabase.
-This module exposes a SupabaseClient class with basic CRUD used by the app.
+This module exposes a SupabaseClient class with basic CRUD used by the app,
+and a shared, lazy-loaded client instance.
 """
-import os, logging
+
+import os
+import logging
 from typing import Optional, Dict, Any, List
+
 from dotenv import load_dotenv
 
 load_dotenv()
 
-SUPABASE_URL = os.getenv('SUPABASE_URL')
-SUPABASE_ANON_KEY = os.getenv('SUPABASE_ANON_KEY')
-ENV = os.getenv('ENV', 'dev')
-
-try:
-    from supabase import create_client
-    HAS_SUPABASE = True
-except Exception:
-    HAS_SUPABASE = False
-
+# --- Constants and Setup ---
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY")
+ENV = os.getenv("ENV", "dev")
 logger = logging.getLogger(__name__)
 
+try:
+    from supabase import create_client, Client as SupabaseOfficialClient
 
+    HAS_SUPABASE = True
+except ImportError:
+    HAS_SUPABASE = False
+
+# --- Shared Client Instance ---
+_client: Optional["SupabaseClient"] = None
+
+
+def get_client() -> "SupabaseClient":
+    """
+    Returns a shared, lazy-loaded instance of the Supabase client.
+    Initializes the client on first call.
+    """
+    global _client
+    if _client is None:
+        logger.info("Initializing shared Supabase client...")
+        try:
+            _client = SupabaseClient()
+            logger.info("Supabase client initialized successfully.")
+        except Exception as e:
+            logger.error("Failed to initialize Supabase client: %s", e, exc_info=True)
+            raise
+    return _client
+
+
+def supabase_is_online() -> bool:
+    """
+    Checks if the Supabase service is reachable and healthy.
+    Uses the shared client instance.
+    """
+    if not HAS_SUPABASE:
+        return False
+    try:
+        client = get_client()
+        return client.health_check()
+    except Exception as e:
+        logger.warning("Supabase online check failed: %s", e)
+        return False
+
+
+# --- Main Client Class ---
 class SupabaseClient:
+    """
+    A wrapper for Supabase interactions, with a fallback to raw requests if the
+    official client fails to initialize (e.g., due to dependency conflicts).
+    """
+
     def __init__(self):
         if not HAS_SUPABASE:
-            raise RuntimeError('supabase package not available')
+            raise RuntimeError("`supabase` package is not installed.")
         if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-            raise RuntimeError('SUPABASE_URL or SUPABASE_ANON_KEY missing')
-        # Try to create the official client. Some versions may raise TypeError due
-        # to incompatible httpx/client signatures (proxy kwarg). If that happens
-        # fall back to a minimal REST implementation using requests.
+            raise RuntimeError(
+                "`SUPABASE_URL` or `SUPABASE_ANON_KEY` is not set in .env file."
+            )
+
+        self.client: Optional[SupabaseOfficialClient] = None
+        self._use_requests = False
+
         try:
+            # Attempt to initialize the official Supabase client
             self.client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
-            self._use_requests = False
-        except TypeError:
-            # fall back
+            logger.info("Using official `supabase-py` SDK.")
+        except Exception as e:
+            logger.warning(
+                "Failed to initialize `supabase-py` client (%s). "
+                "Falling back to `requests` for REST API calls.",
+                e,
+            )
+            # Fallback to a requests-based implementation
             import requests
+
             self.requests = requests
             self._use_requests = True
-            self._rest_base = SUPABASE_URL.rstrip('/') + '/rest/v1'
+            self._rest_base = f"{SUPABASE_URL.rstrip('/')}/rest/v1"
             self._headers = {
-                'apikey': SUPABASE_ANON_KEY,
-                'Authorization': f'Bearer {SUPABASE_ANON_KEY}',
-                'Content-Type': 'application/json'
+                "apikey": SUPABASE_ANON_KEY,
+                "Authorization": f"Bearer {SUPABASE_ANON_KEY}",
+                "Content-Type": "application/json",
             }
-        except Exception:
-            # propagate other errors
-            raise
 
-    def _repr_resp(self, resp):
-        """Safely return a representation of a response object for logging.
-        It prefers JSON/data if available, falls back to text or str()."""
+    def _repr_resp(self, resp: Any) -> str:
+        """Safely represents a response object for logging."""
         try:
-            if hasattr(resp, 'json'):
+            if hasattr(resp, "json"):
                 try:
                     return resp.json()
                 except Exception:
                     pass
-            if hasattr(resp, 'data'):
-                return getattr(resp, 'data')
-            if hasattr(resp, 'text'):
-                return getattr(resp, 'text')
+            if hasattr(resp, "data"):
+                return getattr(resp, "data")
+            if hasattr(resp, "text"):
+                return getattr(resp, "text")
             return str(resp)
         except Exception:
             return repr(resp)
-    def list_shipments(self, limit=100, offset=0, filters: Optional[Dict[str,Any]] = None):
-        if not getattr(self, '_use_requests', False):
-            q = self.client.table('shipments').select('*').order('send_date', desc=True).limit(limit).offset(offset)
-            # apply simple filters: status, carrier, date range
-            if filters:
-                if 'status' in filters:
-                    q = q.eq('status', filters['status'])
-                if 'carrier' in filters:
-                    q = q.eq('carrier', filters['carrier'])
-                if 'send_date_gte' in filters:
-                    q = q.gte('send_date', filters['send_date_gte'])
-                if 'send_date_lte' in filters:
-                    q = q.lte('send_date', filters['send_date_lte'])
-            res = q.execute()
-            if res.status_code >= 400:
-                logger.error('Supabase list_shipments failed: %s', self._repr_resp(res))
-                raise RuntimeError('Supabase error')
-            return res.data
-
-        # requests-based REST fallback
-        params = {'select': '*', 'order': 'send_date.desc', 'limit': limit, 'offset': offset}
-        try:
-            r = self.requests.get(self._rest_base + '/shipments', params=params, headers=self._headers)
-            if r.status_code >= 400:
-                logger.error('Supabase REST list failed: %s', self._repr_resp(r))
-                raise RuntimeError('Supabase REST error')
-            return r.json()
-        except Exception:
-            raise
 
     def health_check(self) -> bool:
-        """Simple connectivity check: try to select 1 row from shipments."""
+        """Performs a simple connectivity check."""
+        logger.debug("Performing Supabase health check...")
         try:
-            if getattr(self, '_use_requests', False):
-                # try shipments then envois
-                try:
-                    self.rest_select('shipments', select='id', limit=1)
-                    return True
-                except Exception:
-                    try:
-                        self.rest_select('envois', select='id', limit=1)
-                        return True
-                    except Exception:
-                        return False
+            if self._use_requests:
+                # REST check: fetch one row from a table (e.g., 'envois')
+                self.rest_select("envois", select="id", limit=1)
             else:
-                res = self.client.table('shipments').select('id').limit(1).execute()
-                return getattr(res, 'status_code', 200) < 400
-        except Exception:
+                # SDK check
+                if self.client:
+                    res = self.client.table("envois").select("id").limit(1).execute()
+                    if res.data is None and hasattr(res, "error") and res.error:
+                        raise RuntimeError(f"Health check failed: {res.error.message}")
+                else:
+                    raise RuntimeError("Supabase client not initialized.")
+            logger.debug("Health check successful.")
+            return True
+        except Exception as e:
+            logger.warning("Health check failed: %s", e, exc_info=True)
             return False
 
-    # Generic helpers so callers can operate on arbitrary table names
-    def rest_select(self, table: str, select: str = '*', limit: int = 100, offset: int = 0, params: Optional[Dict[str,Any]] = None):
-        if not getattr(self, '_use_requests', False):
+    def rest_select(
+        self,
+        table: str,
+        select: str = "*",
+        limit: int = 100,
+        offset: int = 0,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Generic SELECT using either SDK or requests."""
+        if not self._use_requests:
+            if not self.client:
+                raise RuntimeError("Supabase client not initialized.")
             q = self.client.table(table).select(select).limit(limit).offset(offset)
             if params:
-                # apply simple eq filters if provided
-                for k,v in params.items():
+                for k, v in params.items():
                     q = q.eq(k, v)
             res = q.execute()
-            if getattr(res, 'status_code', 200) >= 400:
-                raise RuntimeError('Supabase error')
+            if res.data is None and hasattr(res, "error") and res.error:
+                raise RuntimeError(f"Supabase select error: {res.error.message}")
             return res.data
 
-        # REST
-        p = {'select': select, 'limit': limit, 'offset': offset}
+        # REST fallback
+        import requests
+
+        p = {"select": select, "limit": str(limit), "offset": str(offset)}
         if params:
             p.update(params)
-        r = self.requests.get(self._rest_base + f'/{table}', params=p, headers=self._headers)
-        if r.status_code >= 400:
-            logger.error('Supabase REST select failed: %s', self._repr_resp(r))
-            raise RuntimeError(f'Supabase REST error: {r.status_code} {self._repr_resp(r)}')
-        try:
-            return r.json()
-        except Exception:
-            return r.text or None
+        r = requests.get(f"{self._rest_base}/{table}", params=p, headers=self._headers)
+        r.raise_for_status()
+        return r.json()
 
-    def rest_insert(self, table: str, payload: Dict[str,Any], return_representation: bool = True):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table(table).insert(payload).execute()
-            if getattr(res, 'status_code', 200) >= 400:
-                raise RuntimeError('Supabase error')
+    def rest_upsert(
+        self,
+        table: str,
+        payload: List[Dict[str, Any]],
+        on_conflict: str = "id",
+    ) -> List[Dict[str, Any]]:
+        """Generic UPSERT using either SDK or requests."""
+        if not self._use_requests:
+            if not self.client:
+                raise RuntimeError("Supabase client not initialized.")
+            res = (
+                self.client.table(table)
+                .upsert(payload, on_conflict=on_conflict)
+                .execute()
+            )
+            if res.data is None and hasattr(res, "error") and res.error:
+                raise RuntimeError(f"Supabase upsert error: {res.error.message}")
             return res.data
 
-        headers = dict(self._headers)
-        if return_representation:
-            headers['Prefer'] = 'return=representation'
-        r = self.requests.post(self._rest_base + f'/{table}', json=payload, headers=headers)
-        if r.status_code >= 400:
-            logger.error('Supabase REST insert failed: %s', self._repr_resp(r))
-            raise RuntimeError(f'Supabase REST error: {r.status_code} {self._repr_resp(r)}')
-        try:
-            return r.json()
-        except Exception:
-            return r.text or None
+        # REST fallback
+        import requests
 
-    def rest_update(self, table: str, filter_expr: str, updates: Dict[str,Any], return_representation: bool = True):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table(table).update(updates).filter(filter_expr).execute()
-            if getattr(res, 'status_code', 200) >= 400:
-                raise RuntimeError('Supabase error')
-            return res.data
+        headers = {
+            **self._headers,
+            "Prefer": "return=representation,resolution=merge-duplicates",
+        }
+        r = requests.post(f"{self._rest_base}/{table}", json=payload, headers=headers)
+        r.raise_for_status()
+        return r.json()
 
-        headers = dict(self._headers)
-        if return_representation:
-            headers['Prefer'] = 'return=representation'
-        # filter_expr is expected like "id=eq.<uuid>"
-        r = self.requests.patch(self._rest_base + f'/{table}?{filter_expr}', json=updates, headers=headers)
-        if r.status_code >= 400:
-            logger.error('Supabase REST update failed: %s', self._repr_resp(r))
-            raise RuntimeError(f'Supabase REST error: {r.status_code} {self._repr_resp(r)}')
-        try:
-            return r.json()
-        except Exception:
-            return r.text or None
-
-    def rest_delete(self, table: str, filter_expr: str):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table(table).delete().filter(filter_expr).execute()
-            if getattr(res, 'status_code', 200) >= 400:
-                raise RuntimeError('Supabase error')
-            return res.data
-
-        r = self.requests.delete(self._rest_base + f'/{table}?{filter_expr}', headers=self._headers)
-        if r.status_code >= 400:
-            logger.error('Supabase REST delete failed: %s', self._repr_resp(r))
-            raise RuntimeError(f'Supabase REST error: {r.status_code} {self._repr_resp(r)}')
-        try:
-            return r.json()
-        except Exception:
-            return r.text or None
-
-    def create_shipment(self, payload: Dict[str,Any]):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table('shipments').insert(payload).execute()
-            if res.status_code >= 400:
-                logger.error('Supabase create_shipment failed: %s', self._repr_resp(res))
-                raise RuntimeError('Supabase error')
-            return res.data[0]
-
-        # requests REST fallback
-        try:
-            headers = dict(self._headers)
-            headers['Prefer'] = 'return=representation'
-            r = self.requests.post(self._rest_base + '/shipments', json=payload, headers=headers)
-            if r.status_code >= 400:
-                logger.error('Supabase REST create failed: %s', self._repr_resp(r))
-                raise RuntimeError('Supabase REST error')
-            try:
-                data = r.json()
-                return data[0] if isinstance(data, list) and data else data
-            except Exception:
-                return r.text or None
-        except Exception:
-            raise
-
-    def update_shipment(self, shipment_id: str, updates: Dict[str,Any]):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table('shipments').update(updates).eq('id', shipment_id).execute()
-            if res.status_code >= 400:
-                logger.error('Supabase update_shipment failed: %s', self._repr_resp(res))
-                raise RuntimeError('Supabase error')
-            return res.data
-
-        try:
-            headers = dict(self._headers)
-            headers['Prefer'] = 'return=representation'
-            # use query param to match id
-            r = self.requests.patch(self._rest_base + f"/shipments?id=eq.{shipment_id}", json=updates, headers=headers)
-            if r.status_code >= 400:
-                logger.error('Supabase REST update failed: %s', self._repr_resp(r))
-                raise RuntimeError('Supabase REST error')
-            try:
-                return r.json()
-            except Exception:
-                return r.text or None
-        except Exception:
-            raise
-
-    def delete_shipment(self, shipment_id: str):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table('shipments').delete().eq('id', shipment_id).execute()
-            if res.status_code >= 400:
-                logger.error('Supabase delete_shipment failed: %s', self._repr_resp(res))
-                raise RuntimeError('Supabase error')
-            return True
-
-        try:
-            r = self.requests.delete(self._rest_base + f"/shipments?id=eq.{shipment_id}", headers=self._headers)
-            if r.status_code >= 400:
-                logger.error('Supabase REST delete failed: %s', self._repr_resp(r))
-                raise RuntimeError('Supabase REST error')
-            return True
-        except Exception:
-            raise
-
-    def create_receipt(self, payload: Dict[str,Any]):
-        if not getattr(self, '_use_requests', False):
-            res = self.client.table('receipts').insert(payload).execute()
-            if res.status_code >= 400:
-                logger.error('Supabase create_receipt failed: %s', self._repr_resp(res))
-                raise RuntimeError('Supabase error')
-            return res.data[0]
-
-        try:
-            headers = dict(self._headers)
-            headers['Prefer'] = 'return=representation'
-            r = self.requests.post(self._rest_base + '/receipts', json=payload, headers=headers)
-            if r.status_code >= 400:
-                logger.error('Supabase REST create_receipt failed: %s', self._repr_resp(r))
-                raise RuntimeError('Supabase REST error')
-            try:
-                data = r.json()
-                return data[0] if isinstance(data, list) and data else data
-            except Exception:
-                return r.text or None
-        except Exception:
-            raise

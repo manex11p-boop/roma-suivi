@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """FenÃªtre principale PyQt5 pour ROMA Suivi."""
 
 
@@ -251,5 +252,6 @@ class MainWindow(QMainWindow):  # pragma: no cover - nÃ©cessite Qt
             ])
         wb.save(path)
         self.status_bar.showMessage(f"ExportÃ©: {path}")
+
 
 

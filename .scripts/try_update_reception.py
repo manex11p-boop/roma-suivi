@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from dotenv import load_dotenv
 import os, sys, json
 load_dotenv()
@@ -92,3 +93,4 @@ try:
 except Exception as e:
     print('Update failed:', e)
     raise
+

@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from datetime import datetime, timedelta
 
 from roma_suivi.models.shipment import Shipment
@@ -18,7 +19,7 @@ ROMA-1,Valide
 def test_merge_last_write_wins():
     base = {
         "id": "ROMA-1",
-        "type": "pièces",
+        "type": "piÃ¨ces",
         "description": "Test",
         "expediteur": "A",
         "destinataire": "B",
@@ -50,7 +51,7 @@ def test_merge_last_write_wins():
 def test_fusionner_commentaires():
     base = {
         "id": "ROMA-1",
-        "type": "pièces",
+        "type": "piÃ¨ces",
         "description": "Test",
         "expediteur": "A",
         "destinataire": "B",

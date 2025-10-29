@@ -1,0 +1,3 @@
+Backup créé le 2025-10-25_07-36-41
+Source: C:\Users\manex\OneDrive\Bureau\SUIVI\SUIVI_clean
+Ignorés: _backups, .venv*, venv*, __pycache__, *.pyc, *.log, .git, .vscode, .mypy_cache, .pytest_cache, .DS_Store

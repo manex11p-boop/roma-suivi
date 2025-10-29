@@ -1,0 +1,12 @@
+from pathlib import Path
+
+SYNC_INTERVAL_SEC = 120
+SQLITE_PATH = (
+    Path("datastore_sqlite.py")
+    if (Path("datastore_sqlite.py").exists())
+    else Path("roma.db")
+)
+SUPABASE_TABLE_ENVOIS = "envois"
+SUPABASE_TABLE_ARCHIVES = "archives"
+LOG_PATH = Path("logs/sync.log")
+LOG_PATH.parent.mkdir(parents=True, exist_ok=True)

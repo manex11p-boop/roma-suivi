@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Interface de stockage pour ROMA Suivi."""
 
 
@@ -50,5 +51,6 @@ class DataStoreBase(ABC):
 
     def fetch_mutations(self) -> List[Dict]:  # pragma: no cover - optionnel
         raise NotImplementedError
+
 
 

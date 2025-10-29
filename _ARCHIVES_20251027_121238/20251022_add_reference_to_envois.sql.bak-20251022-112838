@@ -1,0 +1,12 @@
+-- Migration: Ajouter colonne 'reference' à la table envois
+-- Date: 2025-10-22
+-- Description: Ajoute la colonne 'reference' pour stocker les références d'expédition
+
+-- Ajoute la colonne 'reference' si elle n'existe pas
+ALTER TABLE public.envois ADD COLUMN IF NOT EXISTS reference text;
+
+-- Index pour améliorer les performances de recherche par référence
+CREATE INDEX IF NOT EXISTS envois_reference_idx ON public.envois (reference);
+
+-- Commentaire explicatif
+COMMENT ON COLUMN public.envois.reference IS 'Référence d''expédition (app locale).';

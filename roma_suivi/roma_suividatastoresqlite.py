@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Stockage local SQLite pour ROMA Suivi."""
 
 
@@ -174,5 +175,6 @@ class SQLiteDataStore(DataStoreBase):
                 self.delete_shipment(data.get("id"))
             else:
                 self.upsert_shipment(Shipment.from_dict(data))
+
 
 

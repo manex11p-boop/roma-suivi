@@ -1,0 +1,66 @@
+# src/tools/auto_archiver.py
+import sqlite3
+import datetime
+from typing import List, Dict, Any
+from src.config import SQLITE_PATH, ARCHIVE_DB_PATH
+from src.db.archives_sqlite import ensure_archive_db, bulk_insert
+
+DAYS = 3  # règle d'archivage
+
+def _now_utc_iso():
+    return datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+def _select_candidates(c: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """
+    Sélectionne les envois à archiver:
+      - statut = 'Clôturé'
+      - etat_reception = 'Conforme' (insensible à la casse)
+      - date_reception ou date_envoi ou created_at <= now - 3 jours
+    """
+    sql = """
+    SELECT
+      id, reference, expediteur, destinataire, statut, etat_reception,
+      date_envoi, date_reception,
+      /* date_archivage sera fixé au moment de l'insertion */
+      poids, transporteur, mode, cout_transport,
+      COALESCE(synced, 0) AS synced
+    FROM envois
+    WHERE
+      LOWER(COALESCE(statut,'')) = 'clôturé'
+      AND LOWER(COALESCE(etat_reception,'')) = 'conforme'
+      AND (
+           julianday('now') - julianday(COALESCE(date_reception, date_envoi, created_at)) >= ?
+          )
+    """
+    rows = []
+    for r in c.execute(sql, (DAYS,)).fetchall():
+        # sqlite3.Row -> dict
+        d = dict(zip([c.description[i][0] for i in range(len(r))], r))
+        rows.append(d)
+    return rows
+
+def run_auto_archive(dry_run: bool = False) -> Dict[str, Any]:
+    """
+    Copie les envois candidats vers la DB d'archives puis les supprime de 'envois'.
+    Opère en transactions, idempotent (INSERT OR IGNORE côté archives).
+    """
+    ensure_archive_db()
+    out = {"status":"OK","moved":0,"candidates":0,"archive_db":ARCHIVE_DB_PATH,"main_db":SQLITE_PATH}
+    with sqlite3.connect(SQLITE_PATH) as c:
+        c.row_factory = sqlite3.Row
+        cand = _select_candidates(c)
+        out["candidates"] = len(cand)
+        if not cand or dry_run:
+            return out
+        # prépare payload vers archives
+        now = _now_utc_iso()
+        for r in cand:
+            r["date_archivage"] = now
+        moved = bulk_insert(cand)
+        out["moved"] = int(moved)
+        # supprime de la table active si bien inséré
+        if moved > 0:
+            ids = [r["id"] for r in cand]
+            q_marks = ",".join("?"*len(ids))
+            c.execute(f"DELETE FROM envois WHERE id IN ({q_marks})", ids)
+        return out

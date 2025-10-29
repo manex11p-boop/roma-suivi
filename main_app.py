@@ -3221,12 +3221,16 @@ class MainWindow(QMainWindow):
             self._create_envoi()
 
     def _update_envoi(self):
-        """Met à jour un envoi existant en mode édition"""
+        """NOUVEAU MODE: Résolution Administrative 
+        
+        Transforme le bouton 'Modifier envoi' en outil de résolution administrative.
+        Tous les champs d'envoi sont désactivés (voir _apply_edit_security_rules).
+        Cette méthode devient un workflow de résolution avec commentaires et statut automatique.
+        """
         if not self._editing_envoi_id:
-            QMessageBox.critical(self, "Erreur", "Aucun envoi en cours d'édition.")
+            QMessageBox.critical(self, "Erreur", "Aucun envoi en cours de résolution.")
             return
 
-        # Vérifications de sécurité pour l'édition d'envois reçus
         try:
             # Récupérer les données actuelles
             current_data = self._data_layer.get_envoi_by_id(self._editing_envoi_id)
@@ -3234,94 +3238,96 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, "Erreur", "Envoi introuvable.")
                 return
 
-            # Vérifier si l'envoi est réceptionné
-            is_received = self._is_envoi_received(current_data)
+            logger.info(
+                f"[RÉSOLUTION ADMINISTRATIVE] Début de la résolution pour envoi ID: {self._editing_envoi_id}"
+            )
 
-            if is_received and not self._is_admin_user():
+            # **NOUVEAU WORKFLOW DE RÉSOLUTION**
+            # Demander un commentaire de résolution (obligatoire)
+            comment, ok = QInputDialog.getMultiLineText(
+                self, 
+                "Résolution Administrative", 
+                "Commentaire de résolution (obligatoire):\n\n"
+                "Décrivez la résolution, la conformité ou les actions prises:",
+                ""
+            )
+            
+            if not ok:
+                logger.info("[RÉSOLUTION ADMINISTRATIVE] Annulée par l'utilisateur")
+                return
+                
+            comment = comment.strip()
+            if not comment:
                 QMessageBox.warning(
                     self,
-                    "Accès refusé",
-                    "Seuls les administrateurs peuvent modifier des envois réceptionnés.",
+                    "Commentaire requis",
+                    "Un commentaire de résolution est obligatoire."
                 )
                 return
 
-            # Collecte des données du formulaire (même logique que _create_envoi)
-            type_envoi = self.in_type.currentText()
-            desc = self.in_desc.text().strip()
-            reference = self.in_reference.text().strip()
-            qprev_text = self.in_qprev.text().strip()
-            exp = self.in_exped.text().strip()
-            dest = self.in_dest.text().strip()
-            addr = self.in_addr.text().strip()
-
-            # compute ETA from relative days/hours spinboxes
-            try:
-                days = int(self.in_eta_days.value())
-                hours = int(self.in_eta_hours.value())
-            except Exception:
-                days = 0
-                hours = 0
-
-            if days == 0 and hours == 0:
-                QMessageBox.warning(
-                    self,
-                    "Délai manquant",
-                    "Veuillez indiquer au moins 1 heure ou 1 jour.",
-                )
+            # Confirmation de la résolution
+            confirm = QMessageBox.question(
+                self,
+                "Confirmer la résolution",
+                f"Confirmer la résolution administrative de cet envoi ?\n\n"
+                f"• Statut sera mis à 'Conforme'\n"
+                f"• Commentaire: {comment[:100]}{'...' if len(comment) > 100 else ''}\n\n"
+                f"Cette action finalise la résolution de l'envoi.",
+                QMessageBox.Yes | QMessageBox.No
+            )
+            
+            if confirm != QMessageBox.Yes:
                 return
 
-            # Calculate ETA
-            try:
-                base_dt = datetime.now()
-                eta_local = base_dt + timedelta(days=days, hours=hours)
-                dprev = eta_local.astimezone(timezone.utc).isoformat()
-            except Exception:
-                dprev = ""
-
-            poids = to_float(self.in_poids.text().strip(), 0.0)
-            transp = self.in_transp.text().strip()
-            mode = self.in_mode.currentText()
-            cout = to_float(self.in_cout.text().strip(), 0.0)
-
-            if not type_envoi or qprev_text == "" or not exp or not dest:
-                QMessageBox.warning(
-                    self,
-                    "Champs manquants",
-                    "Complète au moins Type, Qté prévue, Expéditeur, Destinataire.",
-                )
-                return
-
-            qprev = safe_numeric(qprev_text, 0.0)
-
-            # Payload pour la mise à jour - ✅ CORRECTION DÉFINITIVE: utiliser les VRAIS noms de colonnes SQLite
-            payload = {
-                "type": type_envoi,  # ✅ DB: 'type' 
-                "description": desc,  # ✅ DB: 'description'
-                "reference": reference,  # ✅ DB: 'reference'
-                "qte_prevue": qprev,  # ✅ CORRECTION: DB utilise 'qte_prevue' pas 'quantite_prevue'
-                "expediteur": exp,  # ✅ DB: 'expediteur'
-                "destinataire": dest,  # ✅ DB: 'destinataire'
-                "adresse": addr,  # ✅ DB: 'adresse'
-                "date_prevue": dprev,  # ✅ DB: 'date_prevue'
-                "poids_kg": poids,  # ✅ DB: 'poids_kg'
-                "transporteur": transp,  # ✅ DB: 'transporteur'
-                "mode_transport": mode,  # ✅ CORRECTION: DB utilise 'mode_transport' pas 'mode'
-                "cout_transport": cout,  # ✅ DB: 'cout_transport'
+            # **RÉSOLUTION AUTOMATIQUE** 
+            # Payload de résolution - force le statut 'Conforme' et ajoute commentaire
+            resolution_payload = {
+                "statut": "Conforme",  # ✅ Résolution automatique
+                "commentaire_recep": comment,  # ✅ Commentaire de résolution
+                "date_resolution": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),  # ✅ Horodatage
+                "resolu_par": self.username or "Administrator",  # ✅ Traçabilité
             }
 
-            # Mettre à jour dans la base de données
-            ok, err = self._data_layer.update_envoi(self._editing_envoi_id, payload)
+            logger.info(
+                f"[RÉSOLUTION ADMINISTRATIVE] Payload de résolution: {resolution_payload}"
+            )
+
+            # Mettre à jour dans la base de données avec la résolution
+            ok, err = self._data_layer.update_envoi(self._editing_envoi_id, resolution_payload)
             if ok:
-                QMessageBox.information(self, "Succès", "Envoi modifié.")
+                QMessageBox.information(
+                    self, 
+                    "Résolution terminée", 
+                    f"Envoi résolu avec succès.\n\n"
+                    f"• Statut: Conforme\n"
+                    f"• Commentaire enregistré\n"
+                    f"• Résolu par: {self.username or 'Administrator'}"
+                )
+                
+                logger.info(
+                    f"[RÉSOLUTION ADMINISTRATIVE] Succès pour envoi {self._editing_envoi_id}"
+                )
+                
                 self._exit_edit_mode()
                 self._populate_list()  # Rafraîchir le tableau
                 self._set_dirty(True)
             else:
-                QMessageBox.critical(self, "Erreur", f"Impossible de modifier: {err}")
+                logger.error(
+                    f"[RÉSOLUTION ADMINISTRATIVE] Erreur lors de la sauvegarde: {err}"
+                )
+                QMessageBox.critical(
+                    self, 
+                    "Erreur de résolution", 
+                    f"Impossible de sauvegarder la résolution: {err}"
+                )
 
         except Exception as e:
-            logger.error("Erreur lors de la mise à jour de l'envoi: %s", e)
-            QMessageBox.critical(self, "Erreur", f"Erreur lors de la mise à jour: {e}")
+            logger.error("Erreur lors de la résolution administrative: %s", e)
+            QMessageBox.critical(
+                self, 
+                "Erreur critique", 
+                f"Erreur lors de la résolution: {e}"
+            )
 
     def _enter_edit_mode(self, envoi_data):
         """Passe en mode édition et hydrate le formulaire avec les données de l'envoi"""
@@ -3531,20 +3537,45 @@ class MainWindow(QMainWindow):
             logger.error("Erreur lors de l'hydratation du formulaire: %s", e)
 
     def _apply_edit_security_rules(self, envoi_data):
-        """Applique les règles de sécurité au formulaire en mode édition"""
+        """Applique les règles de sécurité au formulaire en mode édition
+        
+        NOUVEAU MODE : Résolution Administrative
+        - Tous les champs d'envoi original sont désactivés
+        - L'interface devient un outil de résolution avec commentaires
+        - Le statut sera automatiquement mis à 'Conforme' lors de la sauvegarde
+        """
         try:
-            is_received = self._is_envoi_received(envoi_data)
-            is_admin = self._is_admin_user()
-
-            # Si l'envoi est reçu et l'utilisateur n'est pas admin, verrouiller certains champs
-            if is_received and not is_admin:
-                # Verrouiller les champs critiques
-                for field in [self.in_type, self.in_qprev, self.in_exped, self.in_dest]:
-                    field.setEnabled(False)
-            else:
-                # Permettre la modification pour les admins ou envois non reçus
-                for field in [self.in_type, self.in_qprev, self.in_exped, self.in_dest]:
-                    field.setEnabled(True)
+            # **NOUVEAU**: Mode Résolution Administrative 
+            # Désactiver TOUS les champs d'envoi original - l'interface devient un outil de résolution
+            all_origin_fields = [
+                self.in_type,       # Type d'envoi  
+                self.in_desc,       # Description
+                self.in_reference,  # Référence
+                self.in_qprev,      # Quantité prévue
+                self.in_exped,      # Expéditeur
+                self.in_dest,       # Destinataire
+                self.in_addr,       # Adresse
+                self.in_poids,      # Poids
+                self.in_transp,     # Transporteur
+                self.in_mode,       # Mode de transport
+                self.in_cout,       # Coût transport
+            ]
+            
+            # Désactiver tous les champs d'origine - transformation en outil de résolution
+            for field in all_origin_fields:
+                field.setEnabled(False)
+                
+            # Les ETA restent désactivés aussi (pas de re-planification en résolution)
+            try:
+                self.in_eta_days.setEnabled(False)
+                self.in_eta_hours.setEnabled(False)
+            except AttributeError:
+                pass  # Au cas où ces widgets n'existent pas
+                
+            logger.info(
+                "[RÉSOLUTION ADMINISTRATIVE] Mode activé - tous les champs d'envoi désactivés, "
+                "interface transformée en outil de résolution"
+            )
 
         except Exception as e:
             logger.error("Erreur lors de l'application des règles de sécurité: %s", e)

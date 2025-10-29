@@ -1,0 +1,25 @@
+from pathlib import Path
+
+SYNC_INTERVAL_SEC = 120
+SQLITE_PATH = (
+    Path("datastore_sqlite.py")
+    if (Path("datastore_sqlite.py").exists())
+    else Path("roma.db")
+)
+SUPABASE_TABLE_ENVOIS = "envois"
+SUPABASE_TABLE_ARCHIVES = "archives"
+LOG_PATH = Path("logs/sync.log")
+LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+DATE_FORMAT = "%Y-%m-%d"
+
+def db_file() -> Path:
+    """Return a Path to the SQLite database file.
+    If SQLITE_PATH points to a .py by mistake, fallback to 'roma.db'.
+    """
+    try:
+        p = SQLITE_PATH if isinstance(SQLITE_PATH, Path) else Path(str(SQLITE_PATH))
+    except Exception:
+        p = Path("roma.db")
+    if str(p).lower().endswith(".py"):
+        return Path("roma.db")
+    return p

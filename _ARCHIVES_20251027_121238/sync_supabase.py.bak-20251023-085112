@@ -1,0 +1,435 @@
+"""
+Point d'entrée unique pour toutes les opérations Supabase sur la table 'envois'.
+
+Architecture:
+- ENVOIS_TABLE = "envois" (table canonique)
+- Toutes les écritures/lectures Supabase passent par ce fichier
+- Sanitiseur pour mapper anciens noms → nouveaux noms
+- Suppression systématique de created_at/updated_at des payloads
+- Utilisation de SERVICE_ROLE_KEY pour bypass RLS
+- Logging détaillé de chaque opération
+
+API Publique:
+- upsert_envoi(payload: dict) -> dict
+- mark_received(id: str, qte_recue: float, receptionnaire: str, commentaire: str|None, date_reception: str|None) -> dict
+- get_envoi(id: str, fields: str) -> dict
+"""
+
+import logging
+import logging.handlers
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Optional
+from decimal import Decimal
+
+# Configuration logging
+logger = logging.getLogger(__name__)
+
+# Rotating file handler
+_log_dir = Path(__file__).parent.parent / "logs"
+_log_dir.mkdir(exist_ok=True)
+
+_handler = logging.handlers.RotatingFileHandler(
+    _log_dir / "sync.log",
+    maxBytes=5 * 1024 * 1024,  # 5MB
+    backupCount=3,
+    encoding="utf-8",
+)
+_handler.setFormatter(
+    logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+)
+logger.addHandler(_handler)
+logger.setLevel(logging.INFO)
+
+# Also log to console in DEBUG mode
+_console_handler = logging.StreamHandler()
+_console_handler.setLevel(logging.DEBUG)
+_console_handler.setFormatter(
+    logging.Formatter("%(levelname)s - %(message)s")
+)
+logger.addHandler(_console_handler)
+
+# Constantes
+ENVOIS_TABLE = "envois"
+
+# Mapping des anciens noms vers nouveaux noms (normalisation)
+COLUMN_MAPPING = {
+    "uuid": "id",
+    "quantite_prevue": "qte_prevue",
+    "quantite_receptionnee": "qte_recue",
+    "ecart": "ecart",
+    "receptionnaire": "receptionnaire",
+    "date_reception": "date_reception",
+    "statut": "statut",
+    "date_envoi": "date_envoi",
+    "qte_prev": "qte_prevue",  # Alias historique
+    "quantite_recue": "qte_recue",  # Alias
+}
+
+# Colonnes interdites (gérées par Supabase)
+FORBIDDEN_COLUMNS = ["created_at", "updated_at", "deleted_at"]
+
+
+def _get_client(use_service_role: bool = True):
+    """
+    Récupère le client Supabase avec SERVICE_ROLE_KEY si demandé.
+    
+    Args:
+        use_service_role: Si True, utilise SERVICE_ROLE_KEY pour bypass RLS
+        
+    Returns:
+        Instance SupabaseClient
+    """
+    from supabase_client import get_client
+    return get_client(service=use_service_role)
+
+
+def _sanitize_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Sanitise le payload avant envoi à Supabase:
+    1. Mapper les anciens noms → nouveaux noms
+    2. Supprimer created_at, updated_at, deleted_at
+    3. Convertir Decimal → float pour JSON
+    
+    Args:
+        payload: Dictionnaire brut
+        
+    Returns:
+        Dictionnaire nettoyé et normalisé
+    """
+    sanitized = {}
+    skipped = []
+    
+    for key, value in payload.items():
+        # Mapper le nom de colonne
+        normalized_key = COLUMN_MAPPING.get(key, key)
+        
+        # Skip les colonnes interdites
+        if normalized_key in FORBIDDEN_COLUMNS or key in FORBIDDEN_COLUMNS:
+            skipped.append(key)
+            continue
+            
+        # Convertir Decimal → float
+        if isinstance(value, Decimal):
+            value = float(value)
+            
+        sanitized[normalized_key] = value
+    
+    if skipped:
+        logger.debug(f"_sanitize_payload: skipped columns {skipped}")
+    
+    logger.info(f"_sanitize_payload: {len(sanitized)}/{len(payload)} columns kept")
+    return sanitized
+
+
+def upsert_envoi(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Upsert un envoi vers Supabase (idempotent).
+    
+    Args:
+        payload: Données de l'envoi (accepte anciens et nouveaux noms de colonnes)
+        
+    Returns:
+        {
+            "status": "OK" | "ERROR",
+            "id": str,  # ID de l'envoi
+            "message": str,
+            "latency_ms": float
+        }
+        
+    Raises:
+        Exception: Si erreur Supabase
+    """
+    start_time = datetime.now()
+    
+    try:
+        # Sanitiser le payload
+        clean_payload = _sanitize_payload(payload)
+        
+        if not clean_payload.get("id"):
+            logger.warning("upsert_envoi: no 'id' field, generating UUID")
+            import uuid
+            clean_payload["id"] = str(uuid.uuid4())
+        
+        envoi_id = clean_payload["id"]
+        
+        # Logger la requête
+        logger.info(
+            f"REQ: upsert_envoi | table={ENVOIS_TABLE} | id={envoi_id} | "
+            f"keys={list(clean_payload.keys())}"
+        )
+        
+        # Obtenir le client avec SERVICE_ROLE
+        client = _get_client(use_service_role=True)
+        
+        # Upsert idempotent via rest_upsert
+        result = client.rest_upsert(
+            ENVOIS_TABLE,
+            clean_payload,
+            on_conflict="id"
+        )
+        
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+        
+        # result peut être une liste ou dict
+        rows_count = len(result) if isinstance(result, list) else (1 if result else 0)
+        
+        # Logger la réponse
+        logger.info(
+            f"RES: upsert_envoi | status=OK | id={envoi_id} | "
+            f"latency={latency_ms:.1f}ms | rows={rows_count}"
+        )
+        
+        return {
+            "status": "OK",
+            "id": envoi_id,
+            "message": f"Upserted {rows_count} row(s)",
+            "latency_ms": latency_ms,
+        }
+        
+    except Exception as e:
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+        error_msg = str(e)
+        
+        logger.error(
+            f"RES: upsert_envoi | status=ERROR | latency={latency_ms:.1f}ms | "
+            f"error={error_msg}"
+        )
+        
+        return {
+            "status": "ERROR",
+            "id": payload.get("id") or payload.get("uuid") or "unknown",
+            "message": error_msg,
+            "latency_ms": latency_ms,
+        }
+
+
+def mark_received(
+    envoi_id: str,
+    qte_recue: float,
+    receptionnaire: str,
+    commentaire: Optional[str] = None,
+    date_reception: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Marque un envoi comme reçu avec calculs automatiques.
+    
+    Args:
+        envoi_id: ID de l'envoi (UUID)
+        qte_recue: Quantité reçue
+        receptionnaire: Personne qui a réceptionné
+        commentaire: Commentaire de réception (optionnel)
+        date_reception: Date de réception ISO format (défaut: maintenant)
+        
+    Returns:
+        {
+            "status": "OK" | "ERROR",
+            "id": str,
+            "message": str,
+            "latency_ms": float,
+            "ecart": float,  # qte_recue - qte_prevue
+            "statut": str,   # "Clôturé" ou "Action requise"
+        }
+    """
+    start_time = datetime.now()
+    
+    try:
+        # Logger la requête
+        logger.info(
+            f"REQ: mark_received | table={ENVOIS_TABLE} | id={envoi_id} | "
+            f"qte_recue={qte_recue} | receptionnaire={receptionnaire}"
+        )
+        
+        # Obtenir le client avec SERVICE_ROLE
+        client = _get_client(use_service_role=True)
+        
+        # 1. Récupérer l'envoi pour obtenir qte_prevue et date_envoi
+        select_result = client.rest_select(
+            ENVOIS_TABLE,
+            select="id,qte_prevue,date_envoi",
+            params={"id": f"eq.{envoi_id}"},
+            limit=1
+        )
+        
+        if not select_result or len(select_result) == 0:
+            raise RuntimeError(f"Envoi not found: {envoi_id}")
+        
+        envoi = select_result[0]
+        qte_prevue = envoi.get("qte_prevue")
+        date_envoi = envoi.get("date_envoi")
+        
+        logger.info(
+            f"mark_received: found envoi | qte_prevue={qte_prevue} | "
+            f"date_envoi={date_envoi}"
+        )
+        
+        # 2. Calculer ecart (signé)
+        if qte_prevue is None:
+            ecart = qte_recue
+        else:
+            ecart = qte_recue - qte_prevue
+        
+        # 3. Déterminer statut
+        if qte_prevue is not None and abs(ecart) < 0.001:  # Tolérance float
+            statut = "Clôturé"
+        else:
+            statut = "Action requise"
+        
+        # 4. Calculer délai si possible
+        delai_calcule = None
+        if date_envoi and date_reception:
+            try:
+                from datetime import date as dt_date
+                d_envoi = dt_date.fromisoformat(date_envoi) if isinstance(date_envoi, str) else date_envoi
+                d_recep = dt_date.fromisoformat(date_reception) if isinstance(date_reception, str) else date_reception
+                delai_calcule = (d_recep - d_envoi).days * 24  # Heures
+            except Exception as e:
+                logger.warning(f"mark_received: failed to compute delai_calcule: {e}")
+        
+        # 5. Construire l'update
+        if date_reception is None:
+            date_reception = datetime.now().date().isoformat()
+        
+        update_payload = {
+            "qte_recue": qte_recue,
+            "ecart": ecart,
+            "statut": statut,
+            "receptionnaire": receptionnaire,
+            "date_reception": date_reception,
+        }
+        
+        if commentaire:
+            update_payload["commentaire_reception"] = commentaire
+        
+        if delai_calcule is not None:
+            update_payload["delai_calcule"] = delai_calcule
+        
+        logger.debug(f"mark_received: update_payload={update_payload}")
+        
+        # 6. Exécuter l'update
+        client.rest_update(
+            ENVOIS_TABLE,
+            filter_expr=f"id=eq.{envoi_id}",
+            updates=update_payload
+        )
+        
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+        
+        logger.info(
+            f"RES: mark_received | status=OK | id={envoi_id} | "
+            f"latency={latency_ms:.1f}ms | ecart={ecart} | statut={statut}"
+        )
+        
+        return {
+            "status": "OK",
+            "id": envoi_id,
+            "message": "Marked as received",
+            "latency_ms": latency_ms,
+            "ecart": ecart,
+            "statut": statut,
+        }
+        
+    except Exception as e:
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+        error_msg = str(e)
+        
+        logger.error(
+            f"RES: mark_received | status=ERROR | id={envoi_id} | "
+            f"latency={latency_ms:.1f}ms | error={error_msg}"
+        )
+        
+        return {
+            "status": "ERROR",
+            "id": envoi_id,
+            "message": error_msg,
+            "latency_ms": latency_ms,
+        }
+
+
+def get_envoi(
+    envoi_id: str,
+    fields: str = "id,type,description,expediteur,destinataire,date_envoi,statut,qte_prevue,qte_recue,ecart,delai_calcule,receptionnaire,date_reception,commentaire_reception,created_at,updated_at",
+) -> Dict[str, Any]:
+    """
+    Récupère un envoi par son ID.
+    
+    Args:
+        envoi_id: ID de l'envoi (UUID)
+        fields: Colonnes à sélectionner (défaut: toutes les principales)
+        
+    Returns:
+        {
+            "status": "OK" | "ERROR",
+            "id": str,
+            "data": dict | None,  # Données de l'envoi si trouvé
+            "message": str,
+            "latency_ms": float
+        }
+    """
+    start_time = datetime.now()
+    
+    try:
+        # Logger la requête
+        logger.info(
+            f"REQ: get_envoi | table={ENVOIS_TABLE} | id={envoi_id} | "
+            f"fields={fields}"
+        )
+        
+        # Obtenir le client (pas besoin de SERVICE_ROLE pour lecture)
+        client = _get_client(use_service_role=False)
+        
+        # Sélectionner l'envoi
+        result = client.rest_select(
+            ENVOIS_TABLE,
+            select=fields,
+            params={"id": f"eq.{envoi_id}"},
+            limit=1
+        )
+        
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+        
+        if result and len(result) > 0:
+            envoi_data = result[0]
+            
+            logger.info(
+                f"RES: get_envoi | status=OK | id={envoi_id} | "
+                f"latency={latency_ms:.1f}ms | found=True"
+            )
+            
+            return {
+                "status": "OK",
+                "id": envoi_id,
+                "data": envoi_data,
+                "message": "Envoi found",
+                "latency_ms": latency_ms,
+            }
+        else:
+            logger.warning(
+                f"RES: get_envoi | status=OK | id={envoi_id} | "
+                f"latency={latency_ms:.1f}ms | found=False"
+            )
+            
+            return {
+                "status": "OK",
+                "id": envoi_id,
+                "data": None,
+                "message": "Envoi not found",
+                "latency_ms": latency_ms,
+            }
+        
+    except Exception as e:
+        latency_ms = (datetime.now() - start_time).total_seconds() * 1000
+        error_msg = str(e)
+        
+        logger.error(
+            f"RES: get_envoi | status=ERROR | id={envoi_id} | "
+            f"latency={latency_ms:.1f}ms | error={error_msg}"
+        )
+        
+        return {
+            "status": "ERROR",
+            "id": envoi_id,
+            "data": None,
+            "message": error_msg,
+            "latency_ms": latency_ms,
+        }

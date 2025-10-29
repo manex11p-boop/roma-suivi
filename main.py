@@ -1,51 +1,53 @@
-﻿from __future__ import annotations
-import sys, pathlib, importlib, glob
-from PyQt5.QtWidgets import QApplication
+# -*- coding: utf-8 -*-
+import sys
+import pathlib
+from PyQt5.QtWidgets import QApplication, QDialog
+from gestion import MainWindow, LoginDialog, UserManager
 
+# --- Configure sys.path ---
+# Ensure the application's root and source directories are in the path
 ROOT = pathlib.Path(__file__).resolve().parent
-SRC  = ROOT / "src"
+SRC = ROOT / "src"
 for p in (ROOT, SRC):
     if p.exists() and str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-CANDIDATES = [
-    ("src.main_app", "main"),              # notre squelette standard
-    ("main_app", "main"),
-    ("src.roma_suivimain_window", None),   # ton projet actuel probable
-    ("roma_suivimain_window", None),
-]
+# --- Application Imports ---
+# These are now at the top level after path configuration
 
-def launch_from_module(modname: str, entry: str | None):
-    m = importlib.import_module(modname)
-    if entry and hasattr(m, entry):
-        return getattr(m, entry)()
-    # Si le module expose une MainWindow, on la lance
-    if hasattr(m, "MainWindow"):
-        app = QApplication(sys.argv)
-        win = m.MainWindow()
-        win.show()
-        return app.exec_()
-    # Sinon, on tente des entrées usuelles
-    for name in ("run", "start", "bootstrap"):
-        if hasattr(m, name) and callable(getattr(m, name)):
-            return getattr(m, name)()
-    raise ImportError(f"Aucun point d'entrée utilisable dans {modname}")
+
+def create_app(datastore_type: str = None):
+    """Application factory."""
+    app = QApplication(sys.argv)
+
+    # Initialize the user manager, which handles authentication.
+    user_manager = UserManager()
+
+    # Show the login dialog.
+    login_dialog = LoginDialog(user_manager)
+    if login_dialog.exec_() != QDialog.Accepted:
+        return None, None
+
+    # On successful login, create and show the main window.
+    main_window = MainWindow(
+        user_manager=user_manager,
+        level=login_dialog.user_level,
+        username=login_dialog.username,
+        datastore_type=datastore_type,
+    )
+    return app, main_window
+
+
+def main():
+    """Main entry point for the application."""
+    # The datastore type is now determined by get_datastore_type() by default
+    # but can be overridden for testing or specific configurations.
+    app, main_window = create_app()
+
+    if main_window:
+        main_window.show()
+        sys.exit(app.exec_())
+
 
 if __name__ == "__main__":
-    last_err = None
-    for mod, entry in CANDIDATES:
-        try:
-            raise SystemExit(launch_from_module(mod, entry))
-        except Exception as e:
-            last_err = e
-
-    # Dernier recours : scanner tout fichier *main*.py sous le dossier
-    for path in glob.glob(str(ROOT / "**/*main*.py"), recursive=True):
-        mod = pathlib.Path(path).relative_to(ROOT).with_suffix("")
-        modname = ".".join(mod.parts)
-        try:
-            raise SystemExit(launch_from_module(modname, None))
-        except Exception as e:
-            last_err = e
-
-    raise SystemExit(f"Impossible de trouver un point d'entrée. Dernière erreur: {last_err}")
+    main()

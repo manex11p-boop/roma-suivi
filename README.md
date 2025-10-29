@@ -187,3 +187,31 @@ Files removed from this snapshot:
 
 If you'd like me to initialize a git repository for this cleaned copy and create a branch ready to push to GitHub, tell me and I'll proceed.
 
+## Diagnostic Supabase
+
+Commandes (au choix):
+
+- Direct: `python supabase_diagnose.py`
+- Entrypoint: `diagnose-supabase` (après installation editable ou build)
+
+PowerShell (test GET direct, via curl.exe):
+
+```powershell
+pwsh ./scripts/test_supabase.ps1
+```
+
+Le diagnostic charge `.env`, vérifie l'URL et teste l'API REST:
+
+- 200 → Connexion OK (lecture)
+- 401 → KEY invalide ou manquante
+- 403 → RLS bloque (créer des policies)
+- 404 → URL ou table/schéma incorrect
+
+En cas de 403, un bloc SQL minimal de policies est proposé pour `public.envois`.
+L'outil tente aussi un INSERT minimal (réversible) puis un DELETE du même enregistrement
+afin de valider les droits d'écriture.
+
+Rapport final: URL_OK / KEY_OK / RLS_OK / TABLE_OK / INSERT_OK / DELETE_OK
+
+Important: la clé n'est jamais affichée en clair (masquée dans les logs).
+

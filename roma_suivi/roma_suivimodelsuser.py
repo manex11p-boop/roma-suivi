@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """ModÃ¨le pour les utilisateurs et la gestion des rÃ´les."""
 
 
@@ -43,5 +44,6 @@ class User:
             "config": self.role == "admin",
             "lecture": True,
         }
+
 
 

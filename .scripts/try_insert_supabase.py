@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from dotenv import load_dotenv
 import os, json
 load_dotenv()
@@ -11,7 +12,7 @@ print('Health check:', sc.health_check())
 
 # Minimal payload using French names (targeting table 'envois')
 payload = {
-    'type': 'Pièces',
+    'type': 'PiÃ¨ces',
     'description': 'test-insert-copilot',
     'expediteur': 'test-user',
     'destinataire': 'dest-user',
@@ -37,3 +38,4 @@ except Exception as e:
         print('Insert on shipments returned:', json.dumps(res2, indent=2, ensure_ascii=False))
     except Exception as e2:
         print('Insert on shipments exception:', repr(e2))
+

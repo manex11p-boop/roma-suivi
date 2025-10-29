@@ -1,0 +1,18 @@
+﻿ui:
+  couleurs:
+    nouveau: "#FFA500"
+    en_attente: "#FFA500"
+    action_requise: "#FF0000"
+    conforme: "#008000"
+alertes:
+  seuil_retard_jours: 2
+impression:
+  etiquette_4x1:
+    largeur_cm: 4.0
+    hauteur_cm: 1.0
+    marge_gauche_mm: 5
+    marge_haut_mm: 5
+    colonnes: 5
+    lignes: 20
+exports:
+  masquer_cout_transport_pour_roles: ["lecture"]

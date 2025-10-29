@@ -1,0 +1,2654 @@
+# -*- coding: utf-8 -*-
+
+"""
+Application PyQt5 – Gestion des Envois (ROMA)
+→ Version clean & autonome (local par défaut, Firestore/Firebase optionnel)
+"""
+
+# --- Standard Library Imports ---
+import sys
+import os
+import csv
+import hashlib
+import glob
+import json
+import logging
+import sqlite3
+import re
+from datetime import datetime, timedelta, date, timezone
+
+# --- Third-party Library Imports ---
+from dotenv import load_dotenv
+from PyQt5.QtCore import Qt, QObject, QEvent, QSettings, QSize
+from PyQt5.QtGui import QPixmap, QColor, QBrush, QImage, QPainter, QFont, QIcon
+from PyQt5.QtWidgets import (
+    QApplication,
+    QMainWindow,
+    QWidget,
+    QDialog,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QVBoxLayout,
+    QHBoxLayout,
+    QFormLayout,
+    QTabWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QMessageBox,
+    QComboBox,
+    QFileDialog,
+    QInputDialog,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QCheckBox,
+    QToolBar,
+    QTextEdit,
+    QAbstractItemView,
+    QAction,
+    QDateTimeEdit,
+    QSpinBox,
+    QToolButton,
+    QToolTip,
+)
+import matplotlib
+
+matplotlib.use("Qt5Agg")  # Must be set before importing pyplot
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Spacer
+from reportlab.lib import colors
+
+# --- Optional Third-party Imports ---
+try:
+    import xlsxwriter
+
+    HAS_XLSX = True
+except ImportError:
+    HAS_XLSX = False
+
+try:
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+
+    HAS_FIREBASE = True
+except ImportError:
+    firebase_admin = None
+    credentials = None
+    firestore = None
+    HAS_FIREBASE = False
+
+# --- Local Application Imports ---
+from configenv import get_datastore_type
+from datastore_sqlite import get_db_connection, ensure_envois_schema
+from repository_local import (
+    mark_envoi_received,
+    EnvoiNotFound,
+)
+
+# --- Supabase related imports (optional) ---
+try:
+    from supabase_client import supabase_is_online, get_client
+    from sync.envois_sync import upsert_envoi
+    from models import EnvoiPayload
+
+    HAS_SUPABASE_LIBS = True
+except ImportError:
+    supabase_is_online = None
+    get_client = None
+    upsert_envoi = None
+    EnvoiPayload = None
+    HAS_SUPABASE_LIBS = False
+
+try:
+    from src.supabase_client import SupabaseClient
+except ImportError:
+    SupabaseClient = None  # Define a fallback
+try:
+    from src.rbac import apply_permissions
+except ImportError:
+
+    def apply_permissions(window, level):
+        pass  # Define a fallback
+
+
+try:
+    from src.permissions import can_create_user_level
+except ImportError:
+
+    def can_create_user_level(current_level: int, new_level: int) -> bool:
+        try:
+            return int(current_level) in (1, 2) or (
+                int(current_level) == 3 and int(new_level) == 4
+            )
+        except (ValueError, TypeError):
+            return False
+
+
+# --- Initializations ---
+load_dotenv()
+
+
+# ROMA datastore selector: json | sqlite | supabase
+# If SUPABASE credentials are present we prefer supabase unless explicitly overridden
+_env_ds = os.getenv("ROMA_DATASTORE")
+_sup_url = os.getenv("SUPABASE_URL")
+_sup_key = os.getenv("SUPABASE_ANON_KEY")
+if _env_ds:
+    ROMA_DATASTORE = _env_ds
+else:
+    ROMA_DATASTORE = "supabase" if (_sup_url and _sup_key) else "json"
+
+
+class _EyePlacer(QObject):
+    def __init__(self, edit: QLineEdit, btn: QToolButton):
+        super().__init__(edit)
+        self.edit, self.btn = edit, btn
+
+    def eventFilter(self, obj, ev):
+        if obj is self.edit and ev.type() in (QEvent.Resize, QEvent.Show):
+            s = self.btn.sizeHint()
+            x = self.edit.rect().right() - s.width() - 6
+            y = (self.edit.height() - s.height()) // 2
+            self.btn.move(x, y)
+        return False
+
+
+def add_eye_inside(edit: QLineEdit):
+    """Met un bouton œil *dans* le QLineEdit, à droite."""
+    edit.setEchoMode(QLineEdit.Password)
+
+    # garder ton style actuel + ajouter un padding à droite pour le bouton
+    existing = edit.styleSheet() or ""
+    edit.setStyleSheet(existing + " QLineEdit{ padding-right:28px; }")
+
+    btn = QToolButton(edit)
+    btn.setText("👁")
+    btn.setCheckable(True)
+    btn.setCursor(Qt.ArrowCursor)
+    btn.setStyleSheet("QToolButton{ border:none; background:transparent; padding:0; }")
+    btn.setFixedSize(22, 22)
+
+    # toggle affichage
+    def _toggle(checked: bool):
+        edit.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+        btn.setText("🙈" if checked else "👁")
+
+    btn.toggled.connect(_toggle)
+
+    # positionner à l'intérieur du champ
+    placer = _EyePlacer(edit, btn)
+    edit.installEventFilter(placer)
+    # garder une ref pour éviter le GC
+    edit._eyePlacer = placer
+    # expose le bouton pour contrôles externes (ex: afficher le mdp par défaut pour l'admin)
+    edit._eyeButton = btn
+
+
+# logger for this module
+LOG_LEVEL = os.getenv("ROMA_LOG_LEVEL", "INFO").upper()
+logging.basicConfig(level=getattr(logging, LOG_LEVEL, logging.INFO))
+logger = logging.getLogger(__name__)
+
+
+# Firebase (optionnel)
+# All Firebase imports moved to the top
+
+# Permissions helper (user creation rules)
+# All permissions imports moved to the top
+
+
+# ----------------------------- Utils -----------------------------
+CURRENCY = "USD $"
+DEFAULT_ALERT_COST_PER_KG = 2000.0
+
+
+def to_float(x, default=0.0):
+    try:
+        if x is None or str(x).strip() == "":
+            return default
+        return float(str(x).replace(",", "."))
+    except Exception:
+        return default
+
+
+def safe_int(x, default=0):
+    try:
+        return int(str(x))
+    except Exception:
+        return default
+
+
+def fmt_money(v):
+    try:
+        # two decimals, space as thousands sep
+        s = f"{float(v):,.2f}".replace(",", " ")
+        return f"{s} {CURRENCY}"
+    except Exception:
+        return f"{v} {CURRENCY}"
+
+
+def format_currency_two(v):
+    try:
+        return f"{float(v):,.2f}".replace(",", " ") + f" {CURRENCY}"
+    except Exception:
+        return f"{v} {CURRENCY}"
+
+
+def _parse_dt(s):
+    if not s:
+        return None
+    s = str(s).strip()
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S.%fZ",
+    ):
+        try:
+            return datetime.strptime(s, fmt)
+        except Exception:
+            continue
+    try:
+        return datetime.fromisoformat(s)
+    except Exception:
+        return None
+
+
+def is_overdue(date_envoi_str, date_prev_str):
+    try:
+        if not date_envoi_str or not date_prev_str:
+            return False
+
+        # accept multiple formats
+        def _parse(s):
+            if not s:
+                return None
+            for fmt in (
+                "%Y-%m-%d %H:%M:%S",
+                "%Y-%m-%d",
+                "%Y-%m-%dT%H:%M:%S",
+                "%Y-%m-%dT%H:%M:%S.%fZ",
+            ):
+                try:
+                    return datetime.strptime(str(s), fmt)
+                except Exception:
+                    continue
+            try:
+                return datetime.fromisoformat(str(s))
+            except Exception:
+                return None
+
+        date_prev = _parse(date_prev_str)
+        if not date_prev:
+            return False
+        return datetime.now() > date_prev
+    except Exception:
+        return False
+
+
+# ----------------------------- Image Widgets (login) -----------------------------
+class CoverLabel(QLabel):
+    """Label fond 'cover' (remplit totalement son cadre)."""
+
+    def __init__(self, hint_text="Place login-hero.jpg / login-hero.png", parent=None):
+        super().__init__(parent)
+        self._pm = None
+        self._hint = hint_text
+        self.setMinimumHeight(280)
+        self.setAlignment(Qt.AlignCenter)
+        self.setObjectName("coverLabel")
+
+    def setPixmapSrc(self, path: str):
+        pm = QPixmap(path) if path and os.path.exists(path) else QPixmap()
+        self._pm = pm if not pm.isNull() else None
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        rect = self.rect()
+        p.fillRect(rect, Qt.white)
+        pen = p.pen()
+        pen.setColor(QColor("#2563FF"))
+        pen.setWidth(1)
+        p.setPen(pen)
+        p.drawRoundedRect(rect.adjusted(0, 0, -1, -1), 12, 12)
+        if self._pm:
+            scaled = self._pm.scaled(
+                rect.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
+            )
+            x = rect.x() + (rect.width() - scaled.width()) // 2
+            y = rect.y() + (rect.height() - scaled.height()) // 2
+            p.drawPixmap(x, y, scaled)
+        else:
+            p.setPen(QColor("#94A3B8"))
+            font = QFont(self.font())
+            font.setPointSize(font.pointSize() + 1)
+            p.setFont(font)
+            p.drawText(rect, Qt.AlignCenter, self._hint)
+        p.end()
+
+
+class HeroWithLogo(QWidget):
+    """
+    Fond cover + panneau blanc arrondi avec logo centré.
+    Si le logo a de la transparence, on le pose sur fond blanc pour éviter l'effet damier.
+    """
+
+    def __init__(
+        self,
+        parent=None,
+        hint_bg="Place login-hero.jpg / login-hero.png",
+        hint_logo="Place logo-fixed.png",
+    ):
+        super().__init__(parent)
+        self._bg = None  # QPixmap (fond)
+        self._logo = None  # QImage (logo)
+        self._hint_bg = hint_bg
+        self._hint_logo = hint_logo
+        self.setMinimumHeight(230)
+        self.setObjectName("heroWithLogo")
+
+    def setBackgroundPixmap(self, path: str):
+        pm = QPixmap(path) if path and os.path.exists(path) else QPixmap()
+        self._bg = pm if not pm.isNull() else None
+        self.update()
+
+    def setLogoImage(self, path: str):
+        img = QImage(path) if path and os.path.exists(path) else QImage()
+        if not img.isNull() and img.hasAlphaChannel():
+            out = QImage(img.size(), QImage.Format_ARGB32_Premultiplied)
+            out.fill(QColor("white"))
+            p = QPainter(out)
+            p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            p.drawImage(0, 0, img)
+            p.end()
+            img = out
+        self._logo = img if not img.isNull() else None
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        rect = self.rect()
+        p.fillRect(rect, Qt.white)
+        pen = p.pen()
+        pen.setColor(QColor("#2563FF"))
+        pen.setWidth(1)
+        p.setPen(pen)
+        p.drawRoundedRect(rect.adjusted(0, 0, -1, -1), 12, 12)
+
+        if self._bg:
+            bg = self._bg.scaled(
+                rect.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
+            )
+            bx = rect.x() + (rect.width() - bg.width()) // 2
+            by = rect.y() + (rect.height() - bg.height()) // 2
+            p.drawPixmap(bx, by, bg)
+        else:
+            p.setPen(QColor("#94A3B8"))
+            p.drawText(rect, Qt.AlignCenter, self._hint_bg)
+
+        margin = int(min(rect.width(), rect.height()) * 0.07)
+        card = rect.adjusted(margin, margin, -margin, -margin)
+        shadow = QColor(0, 0, 0, 45)
+        p.setBrush(shadow)
+        p.setPen(Qt.NoPen)
+        p.drawRoundedRect(card.adjusted(4, 6, 4, 8), 20, 20)
+        p.setBrush(QColor("white"))
+        p.setPen(QColor("#E5E7EB"))
+        p.drawRoundedRect(card, 20, 20)
+
+        if self._logo:
+            pm = QPixmap.fromImage(self._logo)
+            max_w = int(card.width() * 0.82)
+            max_h = int(card.height() * 0.82)
+            scaled = pm.scaled(
+                QSize(max_w, max_h), Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+            lx = card.x() + (card.width() - scaled.width()) // 2
+            ly = card.y() + (card.height() - scaled.height()) // 2
+            p.drawPixmap(lx, ly, scaled)
+        else:
+            p.setPen(QColor("#94A3B8"))
+            p.drawText(card, Qt.AlignCenter, self._hint_logo)
+        p.end()
+
+
+# ----------------------------- Firestore / Local ----------------------------
+class FirebaseManager:
+    def __init__(self):
+        self.db = None
+        self._local_users = {}
+        self._local_envois = []
+        # fichier local pour persister les utilisateurs lorsque Firebase n'est pas utilisé
+        self._users_file = os.path.join(os.getcwd(), "data", "users.json")
+        # charger les utilisateurs locaux s'ils existent
+        self._load_local_users()
+
+        # --- Guard: ensure there's always an 'admin' user with niveau_acces == 1
+        try:
+            admin = self._local_users.get("admin")
+            if not admin:
+                # create default admin with password 'admin' (hashed)
+                self._local_users["admin"] = {
+                    "password": hashlib.sha256("admin".encode("utf-8")).hexdigest(),
+                    "niveau_acces": 1,
+                    "creation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                }
+                try:
+                    self._save_local_users()
+                except Exception:
+                    pass
+            else:
+                try:
+                    if int(admin.get("niveau_acces", 0)) != 1:
+                        admin["niveau_acces"] = 1
+                        try:
+                            self._save_local_users()
+                        except Exception:
+                            pass
+                except Exception:
+                    # keep going even if conversion fails
+                    pass
+        except Exception:
+            pass
+
+        if HAS_FIREBASE:
+            try:
+                if os.path.exists("firebase-key.json"):
+                    cred = credentials.Certificate("firebase-key.json")
+                    if not firebase_admin._apps:
+                        firebase_admin.initialize_app(cred)
+                    self.db = firestore.client()
+            except Exception as e:
+                logger.warning("[Firebase] connexion impossible: %s", e)
+        # paths used by the manual save feature (can be changed via "Enregistrer sous...")
+        self._data_dir = os.path.join(os.getcwd(), "data")
+        self._envois_path = os.path.join(self._data_dir, "envois.json")
+        self._receptions_path = os.path.join(self._data_dir, "receptions.json")
+
+        # --- ROMA_DATASTORE=sqlite specific init
+        if ROMA_DATASTORE == "sqlite":
+            try:
+                # Ensure the schema is created on startup
+                conn = get_db_connection()
+                ensure_envois_schema(conn)
+                conn.close()
+                logger.info("SQLite datastore schema checked/created successfully.")
+            except Exception as e:
+                logger.error(f"Fatal error initializing SQLite database: {e}")
+                # In a real app, you might want to show a message box and exit
+                sys.exit(1)
+
+    def _sync_envoi_to_supabase(self, envoi_id: str):
+        """
+        Récupère un envoi depuis la DB locale et le pousse vers Supabase.
+        """
+        if not HAS_SUPABASE_LIBS or not supabase_is_online():
+            logger.warning("Supabase non disponible, synchronisation annulée.")
+            return
+
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM envois WHERE id = ?", (envoi_id,))
+            row = cursor.fetchone()
+            if not row:
+                logger.error(
+                    f"Impossible de trouver l'envoi {envoi_id} pour la synchronisation."
+                )
+                return
+
+            # Créer un EnvoiPayload à partir des données de la DB
+            payload = EnvoiPayload(
+                envoi_id=row["id"],
+                site_code=os.getenv("SITE_CODE", "UNKNOWN"),
+                created_at=row["created_at"],
+                statut=row["statut"],
+                destinataire=row["destinataire"],
+                type_envoi=row["type_envoi"],
+                date_statut=row["date_statut"] or datetime.now().isoformat(),
+                poids_kg=row["poids_kg"],
+                coli_id=row["id"],  # ou un autre champ si disponible
+            )
+
+            logger.info(f"Synchronisation de l'envoi {envoi_id} vers Supabase...")
+            result = upsert_envoi(payload)
+            if result.get("status") == "success":
+                logger.info(f"Succès de la synchronisation pour l'envoi {envoi_id}.")
+            else:
+                logger.error(
+                    f"Échec de la synchronisation pour {envoi_id}: {result.get('message')}"
+                )
+
+        except Exception as e:
+            logger.exception(
+                f"Erreur lors de la synchronisation de l'envoi {envoi_id}: {e}"
+            )
+        finally:
+            conn.close()
+
+    def _col(self, name):
+        return self.db.collection(name) if self.db else None
+
+    def get_all_envois(self):
+        headers = [
+            "ID",
+            "Type",
+            "Référence",
+            "Description",
+            "Expéditeur",
+            "Destinataire",
+            "Adresse",
+            "Date d'envoi",
+            "Statut",
+            "Qté prévue",
+            "Qté reçue",
+            "Écart",
+            "Délai (calculé)",
+            "Réceptionnaire",
+            "Date de réception",
+            "Commentaire réception",
+            "État réception",
+            "Date prévue",
+            "Poids (kg)",
+            "Transporteur",
+            "Mode",
+            "Coût transport",
+        ]
+        rows = []
+        if self.db:
+            try:
+                for d in self._col("envois").stream():
+                    x = d.to_dict()
+                    rows.append(
+                        [
+                            d.id,
+                            x.get("type_envoi", ""),
+                            x.get("reference", ""),
+                            x.get("description", ""),
+                            x.get("expediteur", ""),
+                            x.get("destinataire", ""),
+                            x.get("adresse", ""),
+                            x.get("date_envoi", ""),
+                            x.get("statut", ""),
+                            x.get("quantite_prevue", 0),
+                            x.get("quantite_receptionnee", 0),
+                            x.get("ecart", 0),
+                            "",
+                            x.get("receptionnaire", ""),
+                            x.get("date_reception", ""),
+                            x.get("commentaire_recep", ""),
+                            x.get("etat_recep", ""),
+                            x.get("date_prevue", ""),
+                            x.get("poids_kg", 0.0),
+                            x.get("transporteur", ""),
+                            x.get("mode_transport", ""),
+                            x.get("cout_transport", 0.0),
+                        ]
+                    )
+            except Exception as e:
+                logger.exception("get_all_envois: %s", e)
+        else:
+            for x in self._local_envois:
+                rows.append(
+                    [
+                        x.get("id", ""),
+                        x.get("type_envoi", ""),
+                        x.get("reference", ""),
+                        x.get("description", ""),
+                        x.get("expediteur", ""),
+                        x.get("destinataire", ""),
+                        x.get("adresse", ""),
+                        x.get("date_envoi", ""),
+                        x.get("statut", ""),
+                        x.get("quantite_prevue", 0),
+                        x.get("quantite_receptionnee", 0),
+                        x.get("ecart", 0),
+                        "",
+                        x.get("receptionnaire", ""),
+                        x.get("date_reception", ""),
+                        x.get("commentaire_recep", ""),
+                        x.get("etat_recep", ""),
+                        x.get("date_prevue", ""),
+                        x.get("poids_kg", 0.0),
+                        x.get("transporteur", ""),
+                        x.get("mode_transport", ""),
+                        x.get("cout_transport", 0.0),
+                    ]
+                )
+        return rows, headers
+
+    def create_envoi(self, payload):
+        if self.db:
+            try:
+                self._col("envois").document(payload["id"]).set(payload)
+                return True, None
+            except Exception as e:
+                logger.exception("create_envoi (firebase) failed: %s", e)
+                return False, str(e)
+        else:
+            self._local_envois.append(payload)
+            return True, None
+
+    def update_envoi(self, envoi_id, updates):
+        # Ne pas autoriser la modification du champ 'expediteur' via les mises à jour
+        if isinstance(updates, dict) and "expediteur" in updates:
+            # clone pour ne pas muter l'objet appelant
+            updates = dict(updates)
+            updates.pop("expediteur", None)
+        if self.db:
+            try:
+                self._col("envois").document(envoi_id).update(updates)
+                return True, None
+            except Exception as e:
+                logger.exception("update_envoi (firebase) failed: %s", e)
+                return False, str(e)
+        else:
+            for x in self._local_envois:
+                if x.get("id") == envoi_id:
+                    x.update(updates)
+                    return True, None
+            return False, "Introuvable (local)"
+
+    def delete_envoi(self, envoi_id):
+        if self.db:
+            try:
+                self._col("envois").document(envoi_id).delete()
+                return True, None
+            except Exception as e:
+                logger.exception("delete_envoi (firebase) failed: %s", e)
+                return False, str(e)
+        else:
+            self._local_envois = [
+                x for x in self._local_envois if x.get("id") != envoi_id
+            ]
+            return True, None
+
+    def get_users(self):
+        res = []
+        if self.db:
+            try:
+                for d in self._col("utilisateurs").stream():
+                    u = d.to_dict()
+                    res.append([d.id, u.get("niveau_acces"), u.get("creation_date")])
+            except Exception as e:
+                logger.exception("get_users: %s", e)
+        else:
+            for k, u in self._local_users.items():
+                res.append([k, u.get("niveau_acces"), u.get("creation_date")])
+        return res
+
+    def check_login(self, username: str, password: str):
+        """Validate credentials against Firebase (if configured) or local users.
+
+        Returns (ok: bool, niveau_acces: int_or_None).
+        """
+        try:
+            user = (username or "").strip()
+            pwd = password or ""
+            if not user:
+                return False, None
+            hashed = hashlib.sha256(pwd.encode("utf-8")).hexdigest()
+            if self.db:
+                try:
+                    doc = self._col("utilisateurs").document(user).get()
+                    if not doc.exists:
+                        return False, None
+                    u = doc.to_dict() or {}
+                    stored = u.get("password", "")
+                    niveau = int(u.get("niveau_acces", 0) or 0)
+                    return (stored == hashed), (niveau if stored == hashed else None)
+                except Exception as e:
+                    logger.exception("check_login (firebase) error: %s", e)
+                    return False, None
+            else:
+                u = self._local_users.get(user)
+                if not u:
+                    return False, None
+                stored = u.get("password", "")
+                niveau = int(u.get("niveau_acces", 0) or 0)
+                return (stored == hashed), (niveau if stored == hashed else None)
+        except Exception as e:
+            logger.exception("check_login unexpected error: %s", e)
+            return False, None
+
+    def create_user(self, username, password, niveau):
+        hashed = hashlib.sha256(password.encode("utf-8")).hexdigest()
+        if self.db:
+            try:
+                self._col("utilisateurs").document(username).set(
+                    {
+                        "password": hashed,
+                        "niveau_acces": int(niveau),
+                        "creation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    }
+                )
+                return True, None
+            except Exception as e:
+                logger.exception("create_user (firebase) failed: %s", e)
+                return False, str(e)
+        else:
+            self._local_users[username] = {
+                "password": hashed,
+                "niveau_acces": int(niveau),
+                "creation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            try:
+                self._save_local_users()
+            except Exception:
+                pass
+            return True, None
+
+    def update_user(self, username, new_password=None, new_niveau=None):
+        """Met à jour le mot de passe et/ou le niveau d'un utilisateur."""
+        username = (username or "").strip()
+        if not username:
+            return False, "username requis"
+
+        updates = {}
+        if new_password:
+            hashed = hashlib.sha256(new_password.encode("utf-8")).hexdigest()
+            updates["password"] = hashed
+        if new_niveau is not None:
+            updates["niveau_acces"] = int(new_niveau)
+
+        if not updates:
+            return True, None  # rien à changer
+
+        if self.db:
+            try:
+                self._col("utilisateurs").document(username).update(updates)
+                return True, None
+            except Exception as e:
+                return False, str(e)
+        else:
+            user = self._local_users.get(username)
+            if not user:
+                return False, "introuvable (local)"
+            user.update(updates)
+            try:
+                self._save_local_users()
+            except Exception:
+                pass
+            return True, None
+
+    def delete_user(self, username):
+        """Supprime un utilisateur par son identifiant."""
+        username = (username or "").strip()
+        if not username:
+            return False, "username requis"
+
+        if self.db:
+            try:
+                self._col("utilisateurs").document(username).delete()
+                return True, None
+            except Exception as e:
+                return False, str(e)
+        else:
+            if username in self._local_users:
+                del self._local_users[username]
+                try:
+                    self._save_local_users()
+                except Exception:
+                    pass
+                return True, None
+            return False, "introuvable (local)"
+
+    # --- persistence locale des utilisateurs (JSON) -----------------
+    def _load_local_users(self):
+        try:
+            if os.path.exists(self._users_file):
+                with open(self._users_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, dict):
+                        # garder la structure attendue
+                        self._local_users = data
+        except Exception as e:
+            logger.exception("[Firebase] erreur lecture users.json: %s", e)
+
+    def _save_local_users(self):
+        try:
+            d = os.path.dirname(self._users_file)
+            if d and not os.path.exists(d):
+                os.makedirs(d, exist_ok=True)
+            with open(self._users_file, "w", encoding="utf-8") as f:
+                json.dump(self._local_users, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            logger.exception("[Firebase] erreur sauvegarde users.json: %s", e)
+
+    def export_snapshot(self):
+        """Return a tuple (envois_list, receptions_list) representing current in-memory data.
+
+        Each element is a list of dicts ready for JSON serialization. This abstracts whether
+        we are using Firebase or local lists.
+        """
+        envois = []
+        if self.db:
+            try:
+                for d in self._col("envois").stream():
+                    x = d.to_dict()
+                    x["id"] = d.id
+                    envois.append(x)
+            except Exception:
+                pass
+        else:
+            # shallow copy to avoid external mutation
+            envois = [dict(x) for x in self._local_envois]
+
+        # receptions are part of envois (quantite_receptionnee/date_reception...)
+        # For backward compatibility we expose the same envois list as receptions list empty
+        receptions = []
+        for e in envois:
+            if e.get("quantite_receptionnee", 0) > 0 or e.get("date_reception"):
+                receptions.append(dict(e))
+
+        return envois, receptions
+
+
+# ----------------------------- Style (QSS) ----------------------------------
+APP_QSS = """
+* { font-family:'Segoe UI','Inter',Arial; font-size:12px; color:#12263F; }
+QMainWindow { background:#F8FAFF; }
+
+/* --- Button kinds --- */
+QPushButton[kind="primary"]   { font-weight:600; padding:6px 10px; background:#2563FF; color:white; border:none; border-radius:10px; }
+QPushButton[kind="primary"]:hover { background:#1F49E7; }
+QPushButton[kind="secondary"] { padding:6px 10px; background:#EEF4FF; color:#1F2A44; border:1px solid #BFD2FF; border-radius:10px; }
+QPushButton[kind="danger"]    { color:#b00020; padding:6px 10px; background:#FEF2F2; border:1px solid #FECACA; border-radius:10px; }
+
+
+/* Cadres & champs avec contour bleu doux */
+QFrame#cardX, QFrame#loginCard { background:#FFFFFF; border:1px solid #2563FF; border-radius:12px; }
+QLineEdit, QComboBox, QTextEdit { background:white; border:1px solid #2563FF; border-radius:10px; padding:8px 10px; }
+QCheckBox { padding:2px; }
+QPushButton[primary="true"]{ background:#2563FF; color:white; border:none; border-radius:10px; padding:10px 14px; }
+QPushButton[primary="true"]:hover{ background:#1F49E7; }
+QPushButton[secondary="true"]{ background:#EEF4FF; color:#1F2A44; border:1px solid #BFD2FF; border-radius:10px; padding:9px 13px; }
+QLabel[hint="true"]{ color:#6B7A90; }
+QTableWidget{ background:white; border:1px solid #E7ECF3; border-radius:12px; gridline-color:#EFF3FA; }
+QHeaderView::section{ background:#F3F7FF; color:#334155; border:0; border-bottom:1px solid #E7ECF3; padding:8px; }
+/* ETA block and spinbox styling */
+QFrame#etaBlock { background:#FFFFFF; border:1px solid #2563FF; border-radius:10px; }
+QSpinBox { background:white; border:1px solid #2563FF; border-radius:8px; padding:6px 10px; min-width:72px; }
+QSpinBox::up-button, QSpinBox::down-button { background:#2563FF; border:0; width:18px; subcontrol-origin: padding; subcontrol-position: right; border-radius:6px; }
+QSpinBox::up-arrow, QSpinBox::down-arrow { width:8px; height:8px; }
+QSpinBox::up-arrow { image: none; }
+QSpinBox::down-arrow { image: none; }
+/* make the spinbox buttons visually match primary button color */
+QSpinBox::up-button:hover, QSpinBox::down-button:hover { background:#1F49E7; }
+QSpinBox::up-arrow, QSpinBox::down-arrow { color: white; }
+/* ensure embedded labels inside the ETA block look muted */
+QFrame#etaBlock QLabel { color:#334155; }
+"""
+
+
+class LoginDialog(QDialog):
+    def __init__(self, fb: FirebaseManager):
+        super().__init__()
+        self.fb = fb
+        self.setWindowTitle("Connexion — Logistics")
+        self.setMinimumSize(980, 580)
+        self.setStyleSheet(APP_QSS)
+        self._build_ui()
+
+    def _shadow(self, w):
+        eff = QGraphicsDropShadowEffect(self)
+        eff.setBlurRadius(24)
+        eff.setOffset(0, 8)
+        eff.setColor(QColor(17, 24, 39, 30))
+        w.setGraphicsEffect(eff)
+
+    def _primary_btn(self, txt):
+        b = QPushButton(txt)
+        b.setProperty("primary", True)
+        return b
+
+    def _secondary_btn(self, t):
+        b = QPushButton(t)
+        b.setProperty("secondary", True)
+        return b
+
+    def _danger_btn(self, t):
+        b = QPushButton(t)
+        b.setProperty("secondary", True)
+        b.setStyleSheet(
+            "QPushButton[secondary='true']{ background:#FEF2F2; color:#DC2626; border-color:#FECACA; }"
+        )
+        return b
+
+    def _find_any(self, patterns):
+        """Cherche dans ./assets d’abord, puis dossier script et sous-dossiers."""
+        search_roots = [
+            os.path.join(os.getcwd(), "assets"),
+            os.path.dirname(os.path.abspath(sys.argv[0])),
+            os.getcwd(),
+        ]
+        for root in search_roots:
+            for pat in patterns:
+                p = os.path.join(root, pat)
+                if os.path.isfile(p):
+                    return p
+                for hit in glob.glob(os.path.join(root, "**", pat), recursive=True):
+                    if os.path.isfile(hit):
+                        return hit
+        return ""
+
+    def _build_ui(self):
+        root = QHBoxLayout(self)
+        root.setContentsMargins(14, 14, 14, 14)
+        root.setSpacing(12)
+
+        # --- Colonne gauche : titre + image héro (cover)
+        left = QFrame()
+        left.setObjectName("loginCard")
+        self._shadow(left)
+        root.addWidget(left, 3)
+        vl = QVBoxLayout(left)
+        vl.setContentsMargins(18, 18, 18, 18)
+        vl.setSpacing(12)
+        title = QLabel("Bienvenue")
+        title.setStyleSheet("font-size:22px;font-weight:800;")
+        hint = QLabel("Connectez-vous pour accéder au tableau de bord")
+        hint.setProperty("hint", True)
+        vl.addWidget(title)
+        vl.addWidget(hint)
+
+        self.hero = CoverLabel(parent=self)
+        vl.addWidget(self.hero, 1)
+
+        hero_path = self._find_any(
+            ["login-hero.jpg", "login-hero.png", "login-hero.jpeg"]
+        )
+        self.hero.setPixmapSrc(hero_path)
+
+        # --- Colonne droite : formulaire + hero+logo
+        right = QFrame()
+        right.setObjectName("loginCard")
+        self._shadow(right)
+        root.addWidget(right, 2)
+        vr = QVBoxLayout(right)
+        vr.setContentsMargins(18, 18, 18, 18)
+        vr.setSpacing(10)
+
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignLeft)
+        self.in_user = QLineEdit()
+        self.in_user.setPlaceholderText("Identifiant")
+        self.in_pass = QLineEdit()
+        self.in_pass.setPlaceholderText("Mot de passe")
+        self.in_pass.setEchoMode(QLineEdit.Password)
+        add_eye_inside(self.in_pass)
+
+        form.addRow(QLabel("Identifiant"), self.in_user)
+        form.addRow(QLabel("Mot de passe"), self.in_pass)
+        vr.addLayout(form)
+
+        self.chk_rem = QCheckBox("Se souvenir de moi")
+        self.chk_rem.setChecked(True)
+        vr.addWidget(self.chk_rem)
+        self.btn_login = self._primary_btn("Se connecter")
+        self.btn_login.clicked.connect(self._do_login)
+        vr.addWidget(self.btn_login)
+
+        self.hero_with_logo = HeroWithLogo(parent=self)
+        vr.addWidget(self.hero_with_logo, 1)
+
+        self.hero_with_logo.setBackgroundPixmap(hero_path)
+        logo_path = self._find_any(
+            ["logo-fixed.png", "logo.png", "logo.jpg", "logo.jpeg"]
+        )
+        self.hero_with_logo.setLogoImage(logo_path)
+
+        s = QSettings("ROMA", "GestionEnvois")
+        self.in_user.setText(s.value("last_user", ""))
+
+    def _do_login(self):
+        ok, level = self.fb.check_login(
+            self.in_user.text().strip(), self.in_pass.text().strip()
+        )
+        if not ok:
+            # bootstrap local si aucun utilisateur
+            if not self.fb.get_users():
+                self.fb.create_user("admin", "admin", 1)
+                ok, level = self.fb.check_login(
+                    self.in_user.text().strip(), self.in_pass.text().strip()
+                )
+        if not ok:
+            QMessageBox.critical(self, "Erreur", "Identifiants invalides.")
+            return
+        if self.chk_rem.isChecked():
+            QSettings("ROMA", "GestionEnvois").setValue(
+                "last_user", self.in_user.text().strip()
+            )
+        self.user_level = level
+        self.username = self.in_user.text().strip()
+        self.accept()
+
+
+# ----------------------------- Main Window ----------------------
+class MainWindow(QMainWindow):
+    def __init__(
+        self, fb: FirebaseManager, level: int, username: str, datastore_type: str = None
+    ):
+        super().__init__()
+
+        if datastore_type is None:
+            datastore_type = get_datastore_type()
+
+        self.fb = fb
+        self.user_level = level
+        self.username = username
+        # Supabase client if configured and requested
+        self.supabase_client = None
+        if datastore_type == "supabase":
+            try:
+                from src.supabase_client import SupabaseClient
+
+                self.supabase_client = SupabaseClient()
+                # quick health check
+                try:
+                    if not self.supabase_client.health_check():
+                        logger.warning(
+                            "Supabase reachable but health_check failed; falling back to local"
+                        )
+                        self.supabase_client = None
+                except Exception:
+                    logger.warning(
+                        "Supabase health check failed; falling back to local"
+                    )
+                    self.supabase_client = None
+            except Exception as e:
+                # keep working with local JSON if supabase not available
+                logger.warning("Supabase init failed, falling back to local: %s", e)
+
+        # Data layer abstraction used by UI: default to FirebaseManager local behavior
+        self._data_layer = self.fb
+
+        if ROMA_DATASTORE == "sqlite":
+
+            class SQLiteAdapter:
+                def __init__(self):
+                    # La connexion est gérée par opération pour être thread-safe.
+                    pass
+
+                def get_all_envois(self):
+                    """
+                    Récupère tous les envois pour affichage dans l'interface utilisateur.
+                    Utilise COALESCE pour assurer la compatibilité ascendante, en privilégiant
+                    les nouvelles colonnes canoniques et en se rabattant sur les anciens alias.
+                    """
+                    headers = [
+                        "ID",
+                        "Type d'envoi",
+                        "Statut",
+                        "Origine",
+                        "Destination",
+                        "Date d'expédition",
+                        "Date de livraison",
+                        "Qté Prévue",
+                        "Qté Réelle",
+                        "Transporteur",
+                        "N° Suivi",
+                        "Commentaires",
+                        "Créé le",
+                        "Modifié le",
+                    ]
+                    rows = []
+                    try:
+                        with get_db_connection() as conn:
+                            conn.row_factory = sqlite3.Row
+                            cursor = conn.cursor()
+
+                            query = """
+                                SELECT
+                                    id,
+                                    -- Canonique (avec fallback sur alias)
+                                    COALESCE(shipment_type, type_envoi) AS shipment_type,
+                                    status,
+                                    origin,
+                                    destination,
+                                    COALESCE(shipping_date, date_expedition) AS shipping_date,
+                                    COALESCE(delivery_date, date_livraison) AS delivery_date,
+                                    COALESCE(planned_quantity, quantite_prevue) AS planned_quantity,
+                                    COALESCE(actual_quantity, quantite_reelle) AS actual_quantity,
+                                    COALESCE(transporter, transporteur) AS transporter,
+                                    COALESCE(tracking_number, numero_suivi) AS tracking_number,
+                                    COALESCE(comments, commentaires) AS comments,
+                                    created_at,
+                                    updated_at
+                                FROM envois
+                                WHERE is_deleted = 0
+                                ORDER BY created_at DESC;
+                            """
+                            cursor.execute(query)
+
+                            for row in cursor.fetchall():
+                                # Construit la ligne dans l'ordre attendu par les headers de l'UI
+                                rows.append(
+                                    [
+                                        row["id"],
+                                        row["shipment_type"],
+                                        row["status"],
+                                        row["origin"],
+                                        row["destination"],
+                                        row["shipping_date"],
+                                        row["delivery_date"],
+                                        row["planned_quantity"],
+                                        row["actual_quantity"],
+                                        row["transporter"],
+                                        row["tracking_number"],
+                                        row["comments"],
+                                        row["created_at"],
+                                        row["updated_at"],
+                                    ]
+                                )
+                    except sqlite3.Error as e:
+                        logger.error(
+                            f"Erreur lors de la lecture des envois (SQLite): {e}"
+                        )
+
+                    return rows, headers
+
+                def create_envoi(self, payload):
+                    """
+                    Crée un nouvel envoi en écrivant dans les colonnes canoniques et les alias
+                    pour assurer la rétrocompatibilité.
+                    """
+                    try:
+                        with get_db_connection() as conn:
+                            cursor = conn.cursor()
+
+                            p = dict(payload)
+                            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            p["created_at"] = now
+                            p["updated_at"] = now
+
+                            # Rétrocompatibilité : remplir les anciennes colonnes à partir des nouvelles
+                            p["type_envoi"] = p.get("shipment_type")
+                            p["statut"] = p.get("status")
+                            p["origine"] = p.get("origin")
+                            p["date_expedition"] = p.get("shipping_date")
+                            p["date_livraison"] = p.get("delivery_date")
+                            p["quantite_prevue"] = p.get("planned_quantity")
+                            p["quantite_reelle"] = p.get("actual_quantity")
+                            # 'transporteur' est partagé
+                            p["numero_suivi"] = p.get("tracking_number")
+                            p["commentaires"] = p.get("comments")
+
+                            # Filtrer les clés pour ne garder que celles qui existent dans la table
+                            cursor.execute("PRAGMA table_info(envois);")
+                            db_cols = {row[1] for row in cursor.fetchall()}
+
+                            cols_to_insert = [k for k in p.keys() if k in db_cols]
+                            q_marks = ",".join(["?"] * len(cols_to_insert))
+                            col_names = ",".join(cols_to_insert)
+                            values = [p.get(k) for k in cols_to_insert]
+
+                            query = (
+                                f"INSERT INTO envois ({col_names}) VALUES ({q_marks})"
+                            )
+                            cursor.execute(query, values)
+                            conn.commit()
+                        return True, None
+                    except sqlite3.Error as e:
+                        logger.error(
+                            f"Erreur lors de la création de l'envoi (SQLite): {e}"
+                        )
+                        return False, str(e)
+
+                def update_envoi(self, envoi_id, updates):
+                    """
+                    Met à jour un envoi en écrivant dans les colonnes canoniques et les alias.
+                    """
+                    try:
+                        with get_db_connection() as conn:
+                            cursor = conn.cursor()
+
+                            p = dict(updates)
+                            p["updated_at"] = datetime.now().strftime(
+                                "%Y-%m-%d %H:%M:%S"
+                            )
+
+                            # Rétrocompatibilité
+                            if "shipment_type" in p:
+                                p["type_envoi"] = p["shipment_type"]
+                            if "status" in p:
+                                p["statut"] = p["status"]
+                            if "origin" in p:
+                                p["origine"] = p["origin"]
+                            if "shipping_date" in p:
+                                p["date_expedition"] = p["shipping_date"]
+                            if "delivery_date" in p:
+                                p["date_livraison"] = p["delivery_date"]
+                            if "planned_quantity" in p:
+                                p["quantite_prevue"] = p["planned_quantity"]
+                            if "actual_quantity" in p:
+                                p["quantite_reelle"] = p["actual_quantity"]
+                            if "tracking_number" in p:
+                                p["numero_suivi"] = p["tracking_number"]
+                            if "comments" in p:
+                                p["commentaires"] = p["comments"]
+
+                            cursor.execute("PRAGMA table_info(envois);")
+                            db_cols = {row[1] for row in cursor.fetchall()}
+
+                            update_cols = [k for k in p.keys() if k in db_cols]
+                            set_clause = ", ".join(
+                                [f"{col} = ?" for col in update_cols]
+                            )
+                            values = [p.get(k) for k in update_cols]
+                            values.append(envoi_id)
+
+                            query = f"UPDATE envois SET {set_clause} WHERE id = ?"
+                            cursor.execute(query, values)
+                            conn.commit()
+                        return True, None
+                    except sqlite3.Error as e:
+                        logger.error(
+                            f"Erreur lors de la mise à jour de l'envoi (SQLite): {e}"
+                        )
+                        return False, str(e)
+
+                def delete_envoi(self, envoi_id):
+                    """
+                    Supprime un envoi (suppression logique via le flag 'is_deleted').
+                    """
+                    try:
+                        with get_db_connection() as conn:
+                            cursor = conn.cursor()
+                            # Utilise une suppression logique pour ne pas perdre de données
+                            query = "UPDATE envois SET is_deleted = 1, updated_at = ? WHERE id = ?"
+                            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            cursor.execute(query, (now, envoi_id))
+                            conn.commit()
+                        return True, None
+                    except sqlite3.Error as e:
+                        logger.error(
+                            f"Erreur lors de la suppression de l'envoi (SQLite): {e}"
+                        )
+                        return False, str(e)
+
+            self._data_layer = SQLiteAdapter()
+
+        if datastore_type == "supabase":
+
+            class SupabaseAdapter:
+                def __init__(self, client):
+                    self.client = client
+                    if not client:
+                        return
+                    # fetch table/column mappings from config
+                    self.table = "envois"
+                    self.col = {}
+                    try:
+                        self.table = self.client.config.get("table", self.table)
+                        self.col = self.client.config.get("columns", {})
+                    except Exception:
+                        pass
+                    # local cache for server-generated ids -> user-provided ids
+                    self._external_map_path = os.path.join(
+                        os.getcwd(), "data", "supabase_id_map.json"
+                    )
+                    self._external_ids = {}
+                    try:
+                        if os.path.exists(self._external_map_path):
+                            with open(
+                                self._external_map_path, "r", encoding="utf-8"
+                            ) as f:
+                                self._external_ids = json.load(f)
+                    except Exception:
+                        self._external_ids = {}
+                    # local cache for server-generated id -> user-provided reference
+                    self._external_refs_path = os.path.join(
+                        os.getcwd(), "data", "supabase_ref_map.json"
+                    )
+                    self._external_refs = {}
+                    try:
+                        if os.path.exists(self._external_refs_path):
+                            with open(
+                                self._external_refs_path, "r", encoding="utf-8"
+                            ) as f:
+                                self._external_refs = json.load(f)
+                    except Exception:
+                        self._external_refs = {}
+
+                def _choose_col(self, colname):
+                    """If a column has aliases (e.g. 'type' vs 'type_envoi'), check which one
+                    is actually available on the remote table and use it.
+                    """
+                    if (
+                        not colname
+                        or not isinstance(colname, str)
+                        or "|" not in colname
+                    ):
+                        return colname
+                    # check available columns from a previous schema check
+                    available = getattr(self, "_available_cols", None)
+                    if not available:
+                        return colname.split("|")[0].strip()
+                    parts = [p.strip() for p in colname.split("|")]
+                    for p in parts:
+                        if p in available:
+                            return p
+                    # fallback to first name if none found
+                    return parts[0]
+
+                def get_all_envois(self):
+                    headers = [
+                        "ID",
+                        "Type d'envoi",
+                        "Statut",
+                        "Origine",
+                        "Destination",
+                        "Date d'expédition",
+                        "Date de livraison",
+                        "Qté Prévue",
+                        "Qté Réelle",
+                        "Transporteur",
+                        "N° Suivi",
+                        "Commentaires",
+                        "Créé le",
+                        "Modifié le",
+                    ]
+                    rows = []
+                    try:
+                        # Use PostgREST to fetch all rows, order by creation time descending
+                        fetched = self.client.rest_select(
+                            self.table, order_by="created_at.desc"
+                        )
+                        # cache available columns from first successful fetch
+                        if fetched and not getattr(self, "_available_cols", None):
+                            try:
+                                self._available_cols = list(fetched[0].keys())
+                            except Exception:
+                                pass
+                        # Map Supabase columns back to UI headers order
+                        for x in fetched:
+                            # Use external ID mapping if available
+                            remote_id = x.get(self.col.get("id", "id"))
+                            display_id = self._external_ids.get(
+                                str(remote_id), remote_id
+                            )
+                            # Use external reference mapping if available
+                            remote_ref_col = self.col.get("reference", "reference")
+                            remote_ref = x.get(remote_ref_col)
+                            display_ref = self._external_refs.get(
+                                str(remote_id), remote_ref
+                            )
+
+                            rows.append(
+                                [
+                                    display_id,
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("type", "type_envoi")
+                                        )
+                                    ),
+                                    display_ref,
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("description", "description")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("sender", "expediteur")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("recipient", "destinataire")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("address", "adresse")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("send_date", "date_envoi")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("status", "statut")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get(
+                                                "qty_expected", "quantite_prevue"
+                                            )
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get(
+                                                "qty_received", "quantite_receptionnee"
+                                            )
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(self.col.get("gap", "ecart"))
+                                    ),
+                                    "",  # Délai (calculé)
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get(
+                                                "note_receipt", "receptionnaire"
+                                            )
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get(
+                                                "received_at", "date_reception"
+                                            )
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get(
+                                                "comment_receipt", "commentaire_recep"
+                                            )
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("delivery_state", "etat_recep")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("eta", "date_prevue")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("weight_kg", "poids_kg")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("carrier", "transporteur")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("mode", "mode_transport")
+                                        )
+                                    ),
+                                    x.get(
+                                        self._choose_col(
+                                            self.col.get("cost", "cout_transport")
+                                        )
+                                    ),
+                                ]
+                            )
+                    except Exception as e:
+                        logger.exception("SupabaseAdapter.get_all_envois failed: %s", e)
+                    return rows, headers
+
+                def create_envoi(self, payload):
+                    try:
+                        user_reference = None
+                        try:
+                            user_reference = payload.get("reference")
+                        except Exception:
+                            user_reference = None
+                        # translate payload field names to supabase schema
+                        p = {}
+                        # build payload mapping english canonical names to actual cols
+                        mapping_src = {
+                            "reference": "reference",
+                            "type": "type_envoi",
+                            "description": "description",
+                            "sender": "expediteur",
+                            "recipient": "destinataire",
+                            "address": "adresse",
+                            "send_date": "date_envoi",
+                            "status": "statut",
+                            "qty_expected": "quantite_prevue",
+                            "qty_received": "quantite_receptionnee",
+                            "eta": "date_prevue",
+                            "delivery_state": "etat_recep",
+                            "weight_kg": "poids_kg",
+                            "carrier": "transporteur",
+                            "mode": "mode_transport",
+                            "cost": "cout_transport",
+                            "note_receipt": "receptionnaire",
+                            "comment_receipt": "commentaire_recep",
+                        }
+                        # invert mapping to use payload keys
+                        for canon, src_key in mapping_src.items():
+                            # payload uses French keys for some already (quantite_prevue etc.) so try both
+                            if src_key in payload:
+                                colname = self.col.get(canon, canon)
+                                colname = self._choose_col(colname)
+                                if colname != self.col.get(canon, canon):
+                                    logger.debug(
+                                        "create_envoi: mapping %s->%s adjusted to %s",
+                                        canon,
+                                        self.col.get(canon, canon),
+                                        colname,
+                                    )
+                                p[colname] = payload.get(src_key)
+                            else:
+                                # try canonical english key
+                                if canon in payload:
+                                    colname = self.col.get(canon, canon)
+                                    colname = self._choose_col(colname)
+                                    if colname != self.col.get(canon, canon):
+                                        logger.debug(
+                                            "create_envoi: mapping %s->%s adjusted to %s",
+                                            canon,
+                                            self.col.get(canon, canon),
+                                            colname,
+                                        )
+                                    p[colname] = payload.get(canon)
+                        # preserve id if provided. We will send it as-is. If the remote
+                        # DB expects a uuid and rejects non-UUID values, the insert
+                        # will be retried without the id (handled below).
+                        pid = payload.get("id")
+                        if pid:
+                            try:
+                                p[self.col.get("id", "id")] = str(pid)
+                            except Exception:
+                                # best-effort: ignore if anything goes wrong
+                                pass
+                        # Best-effort: remove keys that we know are not present in the remote table
+                        try:
+                            if getattr(self, "_available_cols", None):
+                                for k in list(p.keys()):
+                                    if k not in self._available_cols:
+                                        logger.info(
+                                            "create_envoi: removing unknown column before insert: %s",
+                                            k,
+                                        )
+                                        del p[k]
+                        except Exception:
+                            # if anything goes wrong while pruning, continue and rely on retry logic
+                            pass
+                        # Try insert, but be resilient to unknown-column errors by removing
+                        # offending keys and retrying a few times.
+                        attempts = 0
+                        max_attempts = 6
+                        last_err = None
+                        while attempts < max_attempts:
+                            try:
+                                # Request representation so we can inspect what was actually stored
+                                created = self.client.rest_insert(
+                                    self.table, p, return_representation=True
+                                )
+                                # try to extract created id
+                                created_id = None
+                                created_row = None
+                                try:
+                                    if isinstance(created, list) and created:
+                                        created_row = created[0]
+                                    elif isinstance(created, dict):
+                                        created_row = created
+                                    if created_row:
+                                        for key_try in (self.col.get("id", "id"), "id"):
+                                            if key_try in created_row:
+                                                created_id = created_row.get(key_try)
+                                                break
+                                except Exception:
+                                    created_id = None
+
+                                # If reference wasn't persisted in the created row but the user provided one,
+                                # persist it locally so it appears in lists
+                                try:
+                                    persisted_ref = None
+                                    if created_row:
+                                        # try canonical column name or any key containing 'reference'
+                                        for k in created_row.keys():
+                                            if "reference" in k.lower():
+                                                persisted_ref = created_row.get(k)
+                                                break
+                                    if (
+                                        (
+                                            not persisted_ref
+                                            or str(persisted_ref).strip() == ""
+                                        )
+                                        and user_reference
+                                        and created_id
+                                    ):
+                                        # save mapping
+                                        try:
+                                            self._external_refs[str(created_id)] = str(
+                                                user_reference
+                                            )
+                                            d = os.path.dirname(
+                                                self._external_refs_path
+                                            )
+                                            if d and not os.path.exists(d):
+                                                os.makedirs(d, exist_ok=True)
+                                            tmp_path = self._external_refs_path + ".tmp"
+                                            with open(
+                                                tmp_path, "w", encoding="utf-8"
+                                            ) as _f:
+                                                json.dump(
+                                                    self._external_refs,
+                                                    _f,
+                                                    ensure_ascii=False,
+                                                    indent=2,
+                                                )
+                                                _f.flush()
+                                                os.fsync(_f.fileno())
+                                            os.replace(
+                                                tmp_path, self._external_refs_path
+                                            )
+                                        except Exception:
+                                            logger.exception(
+                                                "Failed to persist external reference mapping"
+                                            )
+                                except Exception:
+                                    pass
+
+                                return True, None
+                            except Exception as e:
+                                last_err = str(e)
+                                # look for PostgREST message about unknown column
+                                msg = last_err
+                                # If the DB rejects the provided id because it's not a valid uuid
+                                # (e.g., "invalid input syntax for type uuid"), remove the id
+                                # from payload and retry once.
+
+                                if "invalid input syntax for type uuid" in msg.lower():
+                                    # The DB rejected the provided id (not a valid UUID).
+                                    # Strategy: perform the insert without the id but request
+                                    # the representation so we obtain the server-generated id.
+                                    # Then persist a local mapping server_id -> user_supplied_id
+                                    idcol = self.col.get("id", "id")
+                                    user_supplied = pid
+                                    if idcol in p:
+                                        # build payload without id
+                                        tmp = dict(p)
+                                        tmp.pop(idcol, None)
+                                        try:
+                                            created = self.client.rest_insert(
+                                                self.table,
+                                                tmp,
+                                                return_representation=True,
+                                            )
+                                        except Exception as e2:
+                                            last_err = str(e2)
+                                            break
+                                        # extract created id from returned representation
+                                        created_id = None
+                                        try:
+                                            created_row = None
+                                            if isinstance(created, list) and created:
+                                                created_row = created[0]
+                                            elif isinstance(created, dict):
+                                                created_row = created
+                                            if created_row:
+                                                # try common keys
+                                                for key_try in (
+                                                    self.col.get("id", "id"),
+                                                    "id",
+                                                ):
+                                                    if key_try in created_row:
+                                                        created_id = created_row.get(
+                                                            key_try
+                                                        )
+                                                        break
+                                                if created_id is None:
+                                                    # fallback: find any key named 'id' case-insensitive
+                                                    for k in created_row.keys():
+                                                        if k.lower() == "id":
+                                                            created_id = (
+                                                                created_row.get(k)
+                                                            )
+                                                            break
+                                        except Exception:
+                                            created_id = None
+                                        # persist mapping if possible
+                                        if created_id and user_supplied:
+                                            try:
+                                                self._external_ids[created_id] = str(
+                                                    user_supplied
+                                                )
+                                                d = os.path.dirname(
+                                                    self._external_map_path
+                                                )
+                                                if d and not os.path.exists(d):
+                                                    os.makedirs(d, exist_ok=True)
+                                                tmp_path = (
+                                                    self._external_map_path + ".tmp"
+                                                )
+                                                with open(
+                                                    tmp_path, "w", encoding="utf-8"
+                                                ) as _f:
+                                                    json.dump(
+                                                        self._external_ids,
+                                                        _f,
+                                                        ensure_ascii=False,
+                                                        indent=2,
+                                                    )
+                                                    _f.flush()
+                                                    os.fsync(_f.fileno())
+                                                os.replace(
+                                                    tmp_path, self._external_map_path
+                                                )
+                                            except Exception:
+                                                logger.exception(
+                                                    "Failed to persist external id mapping"
+                                                )
+                                        return True, None
+                                # example message contains: "Could not find the 'commentaire_recep' column"
+                                import re
+
+                                m = re.search(
+                                    r"Could not find the '([a-zA-Z0-9_]+)' column", msg
+                                )
+                                if m:
+                                    col = m.group(1)
+                                    # find matching key(s) in p and remove
+                                    removed = False
+                                    for k in list(p.keys()):
+                                        if (
+                                            k.lower().endswith(col.lower())
+                                            or k.lower() == col.lower()
+                                        ):
+                                            del p[k]
+                                            removed = True
+                                    if removed:
+                                        attempts += 1
+                                        continue
+                                # for other errors or if no column matched, stop retrying
+                                break
+                        return False, last_err or "Supabase insert failed"
+                    except Exception as e:
+                        return False, str(e)
+
+                def update_envoi(self, envoi_id, updates):
+                    try:
+                        # remove expediteur if present (UI rule)
+                        if isinstance(updates, dict) and "expediteur" in updates:
+                            updates = dict(updates)
+                            updates.pop("expediteur", None)
+                        # map fields names
+                        mapped = {}
+                        # reverse map: UI update keys (mostly french) -> canonical -> actual col
+                        mapping_ui = {
+                            "quantite_receptionnee": "qty_received",
+                            "ecart": "gap",
+                            "date_reception": "received_at",
+                            "receptionnaire": "note_receipt",
+                            "etat_recep": "delivery_state",
+                            "commentaire_recep": "comment_receipt",
+                            "statut": "status",
+                        }
+                        for k, v in updates.items():
+                            canon = mapping_ui.get(k, k)
+                            # map canon to actual column
+                            colname = self.col.get(canon, canon)
+                            chosen = self._choose_col(colname)
+                            if chosen != colname:
+                                logger.debug(
+                                    "update_envoi: mapping %s -> %s", colname, chosen
+                                )
+                                colname = chosen
+                            mapped[colname] = v
+
+                        # perform REST update using filter on id
+                        # remove mapped keys that are not present in the remote table's available columns
+                        removed_keys = []
+                        if getattr(self, "_available_cols", None):
+                            for k in list(mapped.keys()):
+                                if k not in self._available_cols:
+                                    removed_keys.append(k)
+                                    del mapped[k]
+                        if removed_keys:
+                            logger.info(
+                                "SupabaseAdapter.update_envoi: removed unknown keys before update: %s",
+                                removed_keys,
+                            )
+                        # PostgREST expects raw UUID without extra quotes in the query param
+                        filter_expr = f"id=eq.{envoi_id}"
+                        attempts = 0
+                        max_attempts = 6
+                        last_err = None
+                        while attempts < max_attempts:
+                            try:
+                                self.client.rest_update(
+                                    self.table,
+                                    filter_expr,
+                                    mapped,
+                                    return_representation=False,
+                                )
+                                return True, None
+                            except Exception as e:
+                                last_err = str(e)
+                                # detect PostgREST unknown column error and remove offending keys then retry
+                                import re
+
+                                m = re.search(
+                                    r"Could not find the '([a-zA-Z0-9_]+)' column",
+                                    last_err,
+                                )
+                                if not m:
+                                    # try alternate phrasing (Postgres errors)
+                                    m2 = re.search(
+                                        r"column \"?([a-zA-Z0-9_]+)\"? does not exist",
+                                        last_err,
+                                        re.IGNORECASE,
+                                    )
+                                    if m2:
+                                        col = m2.group(1)
+                                    else:
+                                        col = None
+                                else:
+                                    col = m.group(1)
+                                if col:
+                                    removed = False
+                                    for k in list(mapped.keys()):
+                                        if (
+                                            k.lower().endswith(col.lower())
+                                            or k.lower() == col.lower()
+                                        ):
+                                            del mapped[k]
+                                            removed = True
+                                    if removed:
+                                        attempts += 1
+                                        continue
+                                # otherwise stop retrying
+                                break
+                        return False, last_err or "Supabase update failed"
+                    except Exception as e:
+                        return False, str(e)
+
+                def delete_envoi(self, envoi_id):
+                    try:
+                        # PostgREST expects raw UUID without extra quotes in the query param
+                        filter_expr = f"id=eq.{envoi_id}"
+                        self.client.rest_delete(self.table, filter_expr)
+                        return True, None
+                    except Exception as e:
+                        return False, str(e)
+
+            self._data_layer = SupabaseAdapter(self.supabase_client)
+        self.setWindowTitle("Gestion des Envois")
+        self.resize(1380, 900)
+        self.setStyleSheet(APP_QSS)
+        self.alert_cost_per_kg = DEFAULT_ALERT_COST_PER_KG
+        # manual save state
+        self._dirty = False
+        self._save_path_envois = None
+        self._save_path_receptions = None
+
+        self.tabs = QTabWidget()
+        self.setCentralWidget(self.tabs)
+        self.tab_dash = QWidget()
+        self.tab_create = QWidget()
+        self.tab_list = QWidget()
+        self.tab_stats = QWidget()
+        self.tab_users = QWidget()
+        self.tabs.addTab(self.tab_dash, "Tableau de bord")
+        self.tabs.addTab(self.tab_create, "Créer un envoi")
+        self.tabs.addTab(self.tab_list, "Suivi des envois")
+        self.tabs.addTab(self.tab_stats, "Statistiques")
+        self.tabs.addTab(self.tab_users, "Utilisateurs")
+
+        # Bouton de test Supabase
+        self.btn_test_supabase = QPushButton("Test Supabase Connection")
+        self.btn_test_supabase.clicked.connect(self.test_supabase_connection)
+
+        # Ajout du bouton à la barre d'outils ou à un autre endroit approprié
+        # Créons une nouvelle barre d'outils pour les actions de synchronisation
+        sync_toolbar = QToolBar("Sync Toolbar")
+        sync_toolbar.setMovable(False)
+        sync_toolbar.addWidget(self.btn_test_supabase)
+        self.addToolBar(sync_toolbar)
+
+        # self._inject_topbar()  # Neutralized - filters now in listing panel
+
+    def _primary_btn(self, text: str):
+        b = QPushButton(text, self)
+        b.setProperty("kind", "primary")
+        return b
+
+    def _secondary_btn(self, text: str):
+        b = QPushButton(text, self)
+        b.setProperty("kind", "secondary")
+        return b
+
+    def _danger_btn(self, text: str):
+        b = QPushButton(text, self)
+        b.setProperty("kind", "danger")
+        return b
+
+        # menu / actions for save
+        try:
+            self._inject_save_actions()
+        except Exception:
+            pass
+        self._build_dashboard()
+        self._build_create()
+        self._build_list()
+        self._build_stats()
+        self._build_users()
+        self.tabs.currentChanged.connect(self._refresh_tab)
+        self._refresh_tab()
+
+        # Appliquer permissions selon le niveau de l'utilisateur
+        try:
+            self._apply_permissions()
+        except Exception:
+            pass
+
+        # --- Hotfix: adopte les boutons orphelins créés comme fenêtres séparées ---
+        self._toolbar = QToolBar("Actions", self)
+        self.addToolBar(self._toolbar)
+        self._adopt_orphan_buttons()
+
+    def _inject_topbar(self):
+        # Neutralized - filters are now in the listing panel instead of global topbar
+        return
+
+    def _primary_btn(self, text: str):
+        b = QPushButton(text, self)
+        b.setProperty("kind", "primary")
+        return b
+
+    def _secondary_btn(self, text: str):
+        b = QPushButton(text, self)
+        b.setProperty("kind", "secondary")
+        return b
+
+    def _danger_btn(self, text: str):
+        b = QPushButton(text, self)
+        b.setProperty("kind", "danger")
+        return b
+
+    def _build_list(self):
+        """Build the listing/tracking tab with filters inside the panel."""
+        from PyQt5.QtWidgets import (
+            QWidget,
+            QVBoxLayout,
+            QHBoxLayout,
+            QLabel,
+            QLineEdit,
+            QComboBox,
+            QTableWidget,
+            QFrame,
+            QSpacerItem,
+            QSizePolicy,
+        )
+
+        root = self.card() if hasattr(self, "card") else None
+        if root is None:
+            # fallback : on récupère le layout central
+            cw = self.centralWidget()
+            if cw is None:
+                from PyQt5.QtWidgets import QWidget
+
+                cw = QWidget(self)
+                self.setCentralWidget(cw)
+            root = cw.layout()
+            if root is None:
+                root = QVBoxLayout(cw)
+                cw.setLayout(root)
+
+        # Create the main layout for the tab_list
+        tab_layout = QVBoxLayout(self.tab_list)
+        tab_layout.setContentsMargins(18, 12, 18, 18)
+        tab_layout.setSpacing(12)
+
+        # Carte/panneau du tableau
+        table_card = getattr(self, "table_card", None)
+        if table_card is None:
+            table_card = QFrame(self)
+            table_card.setFrameShape(QFrame.StyledPanel)
+            table_card.setObjectName("table_card")
+            tab_layout.addWidget(table_card, 1)
+            setattr(self, "table_card", table_card)
+
+        card_layout = table_card.layout()
+        if card_layout is None:
+            card_layout = QVBoxLayout(table_card)
+            card_layout.setContentsMargins(12, 12, 12, 12)
+            card_layout.setSpacing(8)
+            table_card.setLayout(card_layout)
+
+        # Ligne de filtres INSIDE le panneau
+        filters_bar = QHBoxLayout()
+        lbl = QLabel("Filtres :")
+        self.filter_search = getattr(self, "filter_search", QLineEdit(table_card))
+        self.filter_search.setPlaceholderText(
+            "Recherche (ID, destinataire, transporteur, etc.)"
+        )
+
+        self.filter_statut = getattr(self, "filter_statut", QComboBox(table_card))
+        if self.filter_statut.count() == 0:
+            self.filter_statut.addItem("Tous")
+            self.filter_statut.addItems(["créé", "expédié", "réceptionné", "archivé"])
+
+        self.filter_mode = getattr(self, "filter_mode", QComboBox(table_card))
+        if self.filter_mode.count() == 0:
+            self.filter_mode.addItem("Tous")
+            self.filter_mode.addItems(["route", "air", "mer"])
+
+        self.filter_transp = getattr(self, "filter_transp", QComboBox(table_card))
+        if self.filter_transp.count() == 0:
+            self.filter_transp.addItem("Tous")
+
+        btn_search = self._primary_btn("Rechercher")
+        btn_search.clicked.connect(self._populate_list)
+        self.filter_search.returnPressed.connect(self._populate_list)
+
+        filters_bar.addWidget(lbl)
+        filters_bar.addWidget(self.filter_search, 1)
+        filters_bar.addWidget(self.filter_statut)
+        filters_bar.addWidget(self.filter_mode)
+        filters_bar.addWidget(self.filter_transp)
+        filters_bar.addWidget(btn_search)
+
+        # Insérer la barre de filtres en haut de la carte
+        card_layout.insertLayout(0, filters_bar)
+
+        # S'assurer que la table existe et est visible
+        from PyQt5.QtWidgets import QTableWidget
+
+        self.tbl_list = getattr(self, "tbl_list", QTableWidget(table_card))
+        if self.tbl_list.parent() is not table_card:
+            self.tbl_list.setParent(table_card)
+        # alias rétrocompatibilité : certains anciens bouts de code utilisent self.table
+        self.table = self.tbl_list
+
+        if self.tbl_list not in [
+            card_layout.itemAt(i).widget()
+            for i in range(card_layout.count())
+            if card_layout.itemAt(i)
+            and hasattr(card_layout.itemAt(i), "widget")
+            and card_layout.itemAt(i).widget()
+        ]:
+            card_layout.addWidget(self.tbl_list, 1)
+
+        # Ligne des boutons d'action en bas du panneau (comme avant)
+        actions = QHBoxLayout()
+        actions.addItem(QSpacerItem(0, 0, QSizePolicy.Expanding, QSizePolicy.Minimum))
+        self.btn_rec = getattr(self, "btn_rec", self._primary_btn("Marquer reçu"))
+        self.btn_del = getattr(self, "btn_del", self._danger_btn("Supprimer"))
+        self.btn_csv = getattr(self, "btn_csv", self._secondary_btn("Export CSV"))
+        self.btn_pdf = getattr(self, "btn_pdf", self._secondary_btn("Export PDF"))
+        self.btn_late = getattr(self, "btn_late", self._primary_btn("Vérifier retards"))
+
+        for b in (
+            self.btn_rec,
+            self.btn_del,
+            self.btn_csv,
+            self.btn_pdf,
+            self.btn_late,
+        ):
+            if b.parent() is not table_card:
+                b.setParent(table_card)
+            actions.addWidget(b)
+
+        card_layout.addLayout(actions)
+
+        # Connect button events (assuming these methods exist)
+        try:
+            self.btn_rec.clicked.connect(self._mark_received)
+        except:
+            pass
+        try:
+            self.btn_del.clicked.connect(self._delete_envoi)
+        except:
+            pass
+        try:
+            self.btn_csv.clicked.connect(self._export_csv)
+        except:
+            pass
+        try:
+            self.btn_pdf.clicked.connect(self._export_pdf)
+        except:
+            pass
+        try:
+            self.btn_late.clicked.connect(self._check_late)
+        except:
+            pass
+
+        # Also create backward compatibility aliases for search and filters
+        self.search = self.filter_search
+
+    def _adopt_orphan_buttons(self):
+        """
+        Certains boutons sont créés avant que le layout principal n'existe.
+        Convertit les QPushButton top-level en actions de la toolbar
+        """
+        for w in QApplication.topLevelWidgets():
+            if w is self:
+                continue
+            if isinstance(w, QPushButton) and w.parent() is None:
+                act = QAction(w.text() or "Action", self)
+                act.triggered.connect(w.click)
+                self._toolbar.addAction(act)
+                w.hide()  # cacher la petite fenêtre flottante
+
+    def test_supabase_connection(self):
+        """
+        Slot pour le bouton de test de connexion Supabase.
+        Affiche le statut de la connexion dans une QMessageBox.
+        """
+        if not HAS_SUPABASE_LIBS:
+            self._toast_info("Supabase non disponible 🔴 (librairies manquantes)")
+            return
+
+        ok = supabase_is_online()
+        # self.set_status_supabase(ok) # This method does not exist yet
+        self._toast_info(
+            "Supabase en ligne ✅"
+            if ok
+            else "Supabase hors-ligne 🔴 (vérifie .env et réseau)"
+        )
+
+    def _toast_info(self, message):
+        QMessageBox.information(self, "Info", message)
+
+    def _populate_list(self):
+        # 1) Récupérer les filtres (fail-safe)
+        try:
+            q = (self.search.text() or "").strip()
+        except Exception:
+            q = ""
+        try:
+            f_statut = getattr(self.filter_statut, "currentText", lambda: "")()
+        except Exception:
+            f_statut = ""
+        try:
+            f_mode = getattr(self.filter_mode, "currentText", lambda: "")()
+        except Exception:
+            f_mode = ""
+        try:
+            f_transp = getattr(self.filter_transp, "currentText", lambda: "")()
+        except Exception:
+            f_transp = ""
+
+        rows = None
+
+        # 2) Essayer l’adaptateur s’il existe (self.ds ou self.datastore)
+        for adapter_name in ("ds", "datastore", "_data_layer"):
+            ad = getattr(self, adapter_name, None)
+            if ad and hasattr(ad, "get_all_envois"):
+                try:
+                    # This is a simplification; a real implementation would pass filters
+                    rows, _ = ad.get_all_envois()
+                    break
+                except Exception:
+                    rows = None
+
+        # 3) Fallback SQLite direct si pas d’adaptateur
+        if rows is None:
+            import sqlite3
+
+            try:
+                con = sqlite3.connect("data/roma.db")
+                con.row_factory = sqlite3.Row
+                cur = con.cursor()
+                sql = """
+                SELECT
+                  id,
+                  COALESCE(reference, numero_suivi) as reference,
+                  COALESCE(shipment_type, type_envoi) AS type,
+                  description,
+                  origin as expediteur,
+                  destination as destinataire,
+                  'N/A' as adresse,
+                  COALESCE(shipping_date, date_expedition) as date_envoi,
+                  status as statut,
+                  COALESCE(planned_quantity, quantite_prevue) AS qte_prevue,
+                  COALESCE(actual_quantity, quantite_reelle) AS qte_recue,
+                  (COALESCE(planned_quantity, quantite_prevue) - COALESCE(actual_quantity, quantite_reelle, 0)) AS ecart,
+                  'N/A' as poids_kg,
+                  COALESCE(transporter, transporteur) as transporteur,
+                  'N/A' as mode,
+                  'N/A' as cout_transport,
+                  created_at,
+                  updated_at,
+                  'N/A' as user_id
+                FROM envois
+                WHERE is_deleted = 0
+                ORDER BY datetime(created_at) DESC;
+                """
+                cur.execute(sql)
+                rows = cur.fetchall()
+                con.close()
+            except Exception as e:
+                rows = []
+                print(f"Fallback DB error: {e}")
+
+        # 4) Configurer en-têtes + remplir la QTableWidget
+        headers = [
+            "ID",
+            "Référence",
+            "Type",
+            "Description",
+            "Expéditeur",
+            "Destinataire",
+            "Adresse",
+            "Date envoi",
+            "Statut",
+            "Qté prévue",
+            "Qté reçue",
+            "Écart",
+            "Poids (kg)",
+            "Transporteur",
+            "Mode",
+            "Coût transport",
+            "Créé le",
+            "Modifié le",
+            "user_id",
+        ]
+
+        tbl = self.table
+        tbl.clear()
+        tbl.setColumnCount(len(headers))
+        tbl.setHorizontalHeaderLabels(headers)
+
+        # rows peut être liste de dict/Row — on normalise
+        def _get(row, k):
+            if isinstance(row, dict):
+                return row.get(k, "")
+            try:
+                return row[k]
+            except (IndexError, KeyError):
+                # Fallback for list-based rows
+                try:
+                    header_map = {h.lower(): i for i, h in enumerate(headers)}
+                    return row[header_map.get(k.lower())]
+                except Exception:
+                    return ""
+
+        tbl.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            vals = [
+                _get(row, "id"),
+                _get(row, "reference"),
+                _get(row, "type"),
+                _get(row, "description"),
+                _get(row, "expediteur"),
+                _get(row, "destinataire"),
+                _get(row, "adresse"),
+                _get(row, "date_envoi"),
+                _get(row, "statut"),
+                _get(row, "qte_prevue"),
+                _get(row, "qte_recue"),
+                _get(row, "ecart"),
+                _get(row, "poids_kg"),
+                _get(row, "transporteur"),
+                _get(row, "mode"),
+                _get(row, "cout_transport"),
+                _get(row, "created_at"),
+                _get(row, "updated_at"),
+                _get(row, "user_id"),
+            ]
+            for c, v in enumerate(vals):
+                from PyQt5.QtWidgets import QTableWidgetItem
+
+                tbl.setItem(r, c, QTableWidgetItem("" if v is None else str(v)))
+
+        tbl.resizeColumnsToContents()
+
+    def _mark_received(self):
+        sel = self.table.selectedItems()
+        has = bool(sel)
+        self.btn_update.setEnabled(has)
+        self.btn_delete.setEnabled(has)
+        if not has:
+            return
+        row = self.table.currentRow()
+        name = self.user_table.item(row, 0).text()
+        # depending on columns, niveau may be at col 1 or 2 if password shown
+        if self.user_table.columnCount() >= 4 and int(self.user_level or 0) == 1:
+            lvl_text = self.user_table.item(row, 1).text()
+            pwd_text = self.user_table.item(row, 3).text()
+        else:
+            lvl_text = self.user_table.item(row, 1).text()
+            pwd_text = ""
+        try:
+            lvl = int(lvl_text)
+        except Exception:
+            lvl = 1
+        self.u_name.setText(name)
+        # fill password for admin (visible), otherwise keep empty
+        if int(self.user_level or 0) == 1:
+            pwd_to_show = pwd_text or ""
+            # detect likely SHA-256 hex (64 chars, hex) -> don't populate as clear text
+            is_hash = (
+                isinstance(pwd_to_show, str)
+                and len(pwd_to_show) == 64
+                and all(c in "0123456789abcdefABCDEF" for c in pwd_to_show)
+            )
+            if is_hash:
+                # don't put the hash into the password input; show it as tooltip instead
+                self.u_pwd.clear()
+                self.u_pwd.setToolTip(f"Hash: {pwd_to_show}")
+            else:
+                self.u_pwd.setToolTip("")
+                self.u_pwd.setText(pwd_to_show)
+                # if eye button available, show password by default
+                try:
+                    if hasattr(self.u_pwd, "_eyeButton"):
+                        self.u_pwd._eyeButton.setChecked(True)
+                except Exception:
+                    pass
+        else:
+            self.u_pwd.clear()
+            self.u_pwd.setToolTip("")
+        for i in range(self.u_lvl.count()):
+            if self.u_lvl.itemText(i).startswith(str(lvl) + " "):
+                self.u_lvl.setCurrentIndex(i)
+                break
+
+    def _update_user(self):
+        if not self.fb:
+            QMessageBox.warning(self, "Hors-ligne", "Backend indisponible.")
+            return
+        name = self.u_name.text().strip()
+        if not name:
+            QMessageBox.warning(self, "Champs", "Choisis un utilisateur.")
+            return
+        pwd = self.u_pwd.text().strip()  # vide = ne pas changer
+        try:
+            lvl = int(self.u_lvl.currentText().split(" ")[0])
+        except Exception:
+            lvl = None
+        # Permissions: only admin (1) can modify users
+        lvl_cur = int(self.user_level or 0)
+        if lvl_cur != 1:
+            QMessageBox.warning(
+                self,
+                "Permission",
+                "Tu n'as pas les droits pour modifier des utilisateurs.",
+            )
+            return
+        ok, err = self.fb.update_user(name, new_password=(pwd or None), new_niveau=lvl)
+        if ok:
+            if pwd:
+                self.u_pwd.clear()
+            QMessageBox.information(self, "OK", "Utilisateur mis à jour.")
+            self._refresh_users()
+            try:
+                self._set_dirty(True)
+            except Exception:
+                pass
+        else:
+            QMessageBox.critical(self, "Erreur", str(err))
+
+    def _delete_user(self):
+        if not self.fb:
+            QMessageBox.warning(self, "Hors-ligne", "Backend indisponible.")
+            return
+        row = self.user_table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Sélection", "Choisis une ligne.")
+            return
+        name = self.user_table.item(row, 0).text()
+        if name.lower() == "admin":
+            QMessageBox.warning(
+                self, "Sécurité", "La suppression de 'admin' est interdite."
+            )
+            return
+        # Permission: only admin can delete users
+        lvl_cur = int(self.user_level or 0)
+        if lvl_cur != 1:
+            QMessageBox.warning(
+                self,
+                "Permission",
+                "Seul l'administrateur peut supprimer des utilisateurs.",
+            )
+            return
+        if (
+            QMessageBox.question(
+                self, "Confirmer", f"Supprimer l'utilisateur '{name}' ?"
+            )
+            != QMessageBox.Yes
+        ):
+            return
+        ok, err = self.fb.delete_user(name)
+        if ok:
+            QMessageBox.information(self, "OK", "Utilisateur supprimé.")
+            self._refresh_users()
+            try:
+                self._set_dirty(True)
+            except Exception:
+                pass
+        else:
+            QMessageBox.critical(self, "Erreur", str(err))
+
+    def _refresh_users(self):
+        data = self.fb.get_users()
+        # Always show only the three columns: Identifiant, Niveau, Création
+        self.user_table.setColumnCount(3)
+        self.user_table.setHorizontalHeaderLabels(["Identifiant", "Niveau", "Création"])
+        self.user_table.setRowCount(len(data))
+        self.user_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.user_table.verticalHeader().setVisible(False)
+        for i, r in enumerate(data):
+            vals = [r[0], r[1], r[2]]
+            for j, val in enumerate(vals):
+                it = QTableWidgetItem(str(val))
+                it.setFlags(it.flags() ^ Qt.ItemIsEditable)
+                self.user_table.setItem(i, j, it)
+
+    # ---------------- Permissions / rôles ----------------
+    def _apply_permissions(self):
+        """Delegate to the centralized RBAC helper in src.rbac.apply_permissions.
+
+        Keeping a thin method on the window for compatibility with existing calls.
+        """
+        try:
+            # local import to avoid circular imports at module load time
+            from src.rbac import apply_permissions
+
+            apply_permissions(self, self.user_level)
+        except Exception:
+            # if anything fails here, don't crash the UI
+            pass
+
+    def _create_user(self):
+        # Permissions: admin(1) et dir(2) peuvent tout créer; cadre(3) seulement opérateur; opérateur(4) ne peut pas créer
+        lvl_cur = int(self.user_level or 0)
+        name = self.u_name.text().strip()
+        pwd = self.u_pwd.text().strip()
+        try:
+            lvl = int(self.u_lvl.currentText().split(" ")[0])
+        except Exception:
+            lvl = 4
+        if not name or not pwd:
+            QMessageBox.warning(self, "Champs", "Identifiant et mot de passe requis.")
+            return
+        # Vérification stricte via helper centralisé
+        if not can_create_user_level(lvl_cur, lvl):
+            QMessageBox.warning(
+                self, "Permission", "Tu n’as pas les droits pour créer cet utilisateur."
+            )
+            return
+        ok, err = self.fb.create_user(name, pwd, lvl)
+        if ok:
+            QMessageBox.information(self, "OK", f"Utilisateur {name} créé.")
+            self.u_name.clear()
+            self.u_pwd.clear()
+            self._refresh_users()
+            try:
+                self._set_dirty(True)
+            except Exception:
+                pass
+        else:
+            QMessageBox.critical(self, "Erreur", str(err))
+
+    # ---------------- Manual Save / Dirty handling ----------------
+    def _set_dirty(self, val: bool):
+        """Set the dirty flag and update UI state (button enabled + window title)."""
+        try:
+            self._dirty = bool(val)
+            if hasattr(self, "action_save_toolbar"):
+                self.action_save_toolbar.setEnabled(self._dirty)
+            self._update_window_title()
+        except Exception:
+            pass
+
+    def _update_window_title(self):
+        base = "Gestion des Envois"
+        if self._dirty:
+            self.setWindowTitle(f"{base} • Modifié")
+        else:
+            self.setWindowTitle(base)
+
+    def _perform_save(self, envois_path: str, receptions_path: str):
+        """Serialize current envois/receptions to the given file paths atomically.
+
+        Writes to temp files then renames them into place. Raises on I/O errors.
+        """
+        # Prefer exporting from the active data layer (Supabase adapter) if present
+        envois = []
+        receptions = []
+        try:
+            if hasattr(self, "_data_layer") and getattr(
+                self._data_layer, "get_all_envois", None
+            ):
+                rows, headers = self._data_layer.get_all_envois()
+                # convert rows+headers to list of dicts
+                for r in rows:
+                    d = {}
+                    for i, h in enumerate(headers):
+                        key = h
+                        d[key] = r[i] if i < len(r) else None
+                    envois.append(d)
+                for e in envois:
+                    if (
+                        e.get("Date de réception")
+                        or int(e.get("Qté reçue", 0) or 0) > 0
+                    ):
+                        receptions.append(e)
+            else:
+                envois, receptions = self.fb.export_snapshot()
+        except Exception:
+            envois, receptions = self.fb.export_snapshot()
+
+        # ensure data dir exists
+        d = os.path.dirname(envois_path)
+        if d and not os.path.exists(d):
+            os.makedirs(d, exist_ok=True)
+
+        # helper to write atomically
+        def _atomic_write(path, data):
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+
+        _atomic_write(envois_path, envois)
+        _atomic_write(receptions_path, receptions)
+
+    def _do_save(self):
+        """Triggered by Ctrl+S or toolbar/menu 'Sauvegarder'."""
+        try:
+            # use remembered paths if set, otherwise defaults inside data/
+            en = (
+                self.fb._envois_path
+                if getattr(self.fb, "_envois_path", None)
+                else os.path.join(os.getcwd(), "data", "envois.json")
+            )
+            re = (
+                self.fb._receptions_path
+                if getattr(self.fb, "_receptions_path", None)
+                else os.path.join(os.getcwd(), "data", "receptions.json")
+            )
+            # if user previously chose 'save as' store the paths
+            if self._save_path_envois:
+                en = self._save_path_envois
+            if self._save_path_receptions:
+                re = self._save_path_receptions
+
+            self._perform_save(en, re)
+            QMessageBox.information(self, "Sauvegarde", "Sauvegarde terminée")
+            self._set_dirty(False)
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Erreur sauvegarde", f"Échec lors de l'écriture:\n{str(e)}"
+            )
+
+    def _do_save_as(self):
+        # ask user for a folder to save both files
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choisir dossier de sauvegarde", os.path.join(os.getcwd(), "data")
+        )
+        if not folder:
+            return
+        en_path = os.path.join(folder, "envois.json")
+        re_path = os.path.join(folder, "receptions.json")
+        try:
+            self._perform_save(en_path, re_path)
+            self._save_path_envois = en_path
+            self._save_path_receptions = re_path
+            QMessageBox.information(
+                self, "Sauvegarde", f"Sauvegarde terminée dans:\n{folder}"
+            )
+            self._set_dirty(False)
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Erreur sauvegarde", f"Échec lors de l'écriture:\n{str(e)}"
+            )
+
+    def closeEvent(self, event):
+        """Prompt to save when closing if dirty."""
+        if getattr(self, "_dirty", False):
+            resp = QMessageBox.question(
+                self,
+                "Modifications",
+                "Vous avez des modifications non sauvegardées. Voulez-vous sauvegarder maintenant ?",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+            )
+            if resp == QMessageBox.Cancel:
+                event.ignore()
+                return
+            if resp == QMessageBox.Yes:
+                try:
+                    self._do_save()
+                except Exception:
+                    # if save failed, don't close
+                    event.ignore()
+                    return
+        super().closeEvent(event)
+
+
+# ----------------------------- main -------------------------------
+def create_app(datastore_type: str = None):
+    """Application factory."""
+    app = QApplication(sys.argv)
+    app.setStyleSheet(APP_QSS)
+
+    fb = FirebaseManager()
+    if not fb.get_users():
+        fb.create_user("admin", "admin", 1)
+
+    dlg = LoginDialog(fb)
+    if dlg.exec_() != QDialog.Accepted:
+        return None, None
+
+    mw = MainWindow(fb, dlg.user_level, dlg.username, datastore_type=datastore_type)
+    return app, mw
+
+
+def main(datastore_type="sqlite"):
+    """Point d'entrée principal de l'application."""
+    app, main_window = create_app(datastore_type=datastore_type)
+    if main_window:
+        main_window.show()
+        sys.exit(app.exec_())
+
+
+if __name__ == "__main__":
+    # Forcer le mode SQLite comme demandé
+    main(datastore_type="sqlite")

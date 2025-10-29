@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from datetime import date, datetime, timedelta
 
 from roma_suivi.config import RomaConfig
@@ -7,7 +8,7 @@ from roma_suivi.models.shipment import Shipment, badge_urgent, calculer_delai, d
 def make_shipment(**kwargs):
     base = {
         "id": "ROMA-1",
-        "type": "pièces",
+        "type": "piÃ¨ces",
         "description": "Test",
         "expediteur": "A",
         "destinataire": "B",

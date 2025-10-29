@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from dotenv import load_dotenv
 import os
 load_dotenv()
@@ -18,3 +19,4 @@ try:
     print('response_text=', r.text[:1000])
 except Exception as e:
     print('request failed:', repr(e))
+

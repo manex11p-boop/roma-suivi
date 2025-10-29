@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Fabrique de stockage selon la configuration."""
 
 
@@ -25,5 +26,6 @@ def create_datastore(settings: Settings):
         store = SQLiteDataStore(db_path)
     store.connect()
     return store
+
 
 

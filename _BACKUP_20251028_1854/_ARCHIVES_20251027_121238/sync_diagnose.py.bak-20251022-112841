@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Script de diagnostic de synchronisation Supabase.
+
+Vérifie:
+- Présence de la colonne 'reference' dans Supabase
+- Comptage des enregistrements (local vs distant)
+- Échantillon d'enregistrements locaux manquants côté Supabase
+"""
+import json
+import pathlib
+import sys
+import sqlite3
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+# Client supabase de l'app
+from src.supabase_client import SupabaseClient
+from src.config import db_file
+
+SQLITE_PATH = db_file()
+
+OUT = {"status": "OK"}
+
+
+def supabase_has_reference() -> bool:
+    """Teste si la colonne 'reference' existe dans Supabase."""
+    try:
+        client = SupabaseClient()
+        # Essaie de sélectionner la colonne "reference"
+        if hasattr(client, "client") and client.client:
+            r = client.client.table("envois").select("id, reference").limit(1).execute()
+            _ = getattr(r, "data", None)
+        elif hasattr(client, "rest_select"):
+            client.rest_select("envois", select="id,reference", limit=1)
+        else:
+            # mode requests fallback
+            import requests
+
+            r = requests.get(
+                f"{client._rest_base}/envois",
+                params={"select": "id,reference", "limit": "1"},
+                headers=client._headers,
+                timeout=5.0,
+            )
+            r.raise_for_status()
+        return True
+    except Exception as e:
+        OUT["supa_reference_error"] = str(e)
+        return False
+
+
+def count_supabase() -> int:
+    """Compte le nombre d'enregistrements dans Supabase."""
+    try:
+        client = SupabaseClient()
+        if hasattr(client, "client") and client.client:
+            r = (
+                client.client.table("envois")
+                .select("id", count="exact")
+                .limit(1)
+                .execute()
+            )
+            return int(getattr(r, "count", 0) or 0)
+        elif hasattr(client, "rest_select"):
+            # rest_select ne retourne pas count, fallback
+            r = client.rest_select("envois", select="id", limit=10000)
+            return len(r) if isinstance(r, list) else 0
+        else:
+            # mode requests avec header Prefer
+            import requests
+
+            r = requests.get(
+                f"{client._rest_base}/envois",
+                params={"select": "id", "limit": "1"},
+                headers={**client._headers, "Prefer": "count=exact"},
+                timeout=5.0,
+            )
+            r.raise_for_status()
+            # Le count est dans Content-Range header
+            content_range = r.headers.get("Content-Range", "")
+            if "/" in content_range:
+                return int(content_range.split("/")[-1])
+            return -1
+    except Exception as e:
+        OUT["supa_count_error"] = str(e)
+        return -1
+
+
+def count_local() -> int:
+    """Compte le nombre d'enregistrements locaux."""
+    try:
+        with sqlite3.connect(str(SQLITE_PATH)) as c:
+            cur = c.cursor()
+            cur.execute("SELECT COUNT(*) FROM envois")
+            return int(cur.fetchone()[0] or 0)
+    except Exception as e:
+        OUT["local_count_error"] = str(e)
+        return -1
+
+
+def sample_diff(maxn=5):
+    """Retourne un échantillon d'IDs présents localement mais absents de Supabase."""
+    try:
+        # Récupère les derniers IDs locaux
+        with sqlite3.connect(str(SQLITE_PATH)) as c:
+            c.row_factory = sqlite3.Row
+            loc = [
+                r[0]
+                for r in c.execute(
+                    "SELECT id FROM envois ORDER BY id DESC LIMIT 200"
+                ).fetchall()
+            ]
+
+        if not loc:
+            return []
+
+        # Récupère les mêmes IDs côté Supabase
+        client = SupabaseClient()
+        if hasattr(client, "client") and client.client:
+            r = (
+                client.client.table("envois")
+                .select("id")
+                .in_("id", loc)
+                .limit(len(loc))
+                .execute()
+            )
+            remote = {d["id"] for d in (getattr(r, "data", []) or [])}
+        else:
+            # mode requests: utiliser rest_select avec limit élevé
+            rows = client.rest_select("envois", select="id", limit=len(loc))
+            remote = {r["id"] for r in (rows or [])}
+
+        missing = [x for x in loc if x not in remote]
+        return missing[:maxn]
+    except Exception as e:
+        OUT["diff_error"] = str(e)
+        return []
+
+
+def main():
+    OUT["schema_ok"] = supabase_has_reference()
+    OUT["count_local"] = count_local()
+    OUT["count_supabase"] = count_supabase()
+    OUT["local_missing_in_supabase_sample"] = sample_diff()
+    print(json.dumps(OUT, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

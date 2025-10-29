@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Services mÃ©tiers : import/export et fusion de conflits."""
 
 
@@ -50,5 +51,6 @@ def fusionner_commentaires(local: Shipment, distant: Shipment) -> Shipment:
     }))
     merged["updated_at"] = max(str(local.updated_at), str(distant.updated_at))
     return Shipment.from_dict(merged)
+
 
 

@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, date
 from typing import Any, Dict, Optional
@@ -162,5 +163,6 @@ def badge_urgent(shipment: Shipment, config: RomaConfig) -> bool:
         return False
     retard = (date.today() - shipment.date_prevue).days
     return retard > max(0, config.seuil_retard_jours)
+
 
 

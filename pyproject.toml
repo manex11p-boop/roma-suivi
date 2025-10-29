@@ -15,6 +15,9 @@ dependencies = [
     "PyYAML",
 ]
 
+[project.scripts]
+diagnose-supabase = "supabase_diagnose:main"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["roma_suivi*"]

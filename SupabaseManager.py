@@ -1,6 +1,7 @@
+﻿# -*- coding: utf-8 -*-
 def update_user(self, username, new_password=None, new_niveau=None):
     if not self.sb:
-        return False, "Supabase non initialisé"
+        return False, "Supabase non initialisÃ©"
     username = (username or "").strip()
     if not username:
         return False, "Identifiant manquant"
@@ -16,7 +17,7 @@ def update_user(self, username, new_password=None, new_niveau=None):
             pass
 
     if not updates:
-        return True, None  # rien à changer
+        return True, None  # rien Ã  changer
 
     try:
         self.sb.table(T_USERS).update(updates)\
@@ -28,7 +29,7 @@ def update_user(self, username, new_password=None, new_niveau=None):
 
 def delete_user(self, username):
     if not self.sb:
-        return False, "Supabase non initialisé"
+        return False, "Supabase non initialisÃ©"
     username = (username or "").strip()
     if not username:
         return False, "Identifiant manquant"
@@ -38,3 +39,4 @@ def delete_user(self, username):
         return True, None
     except Exception as e:
         return False, str(e)
+

@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 """Migrate local JSON files (data/envois.json, data/receptions.json) to Supabase.
 
 Usage: set SUPABASE_URL and SUPABASE_ANON_KEY in environment (or .env), then run:
@@ -62,3 +63,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

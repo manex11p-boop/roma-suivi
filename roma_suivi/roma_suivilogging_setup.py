@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Configuration du logging rotatif local et distant."""
 
 
@@ -35,5 +36,6 @@ def configure_logging(base_dir: Path, remote_store: Optional[DataStoreBase] = No
             logger.warning("Audit Supabase indisponible")
 
     return logger
+
 
 

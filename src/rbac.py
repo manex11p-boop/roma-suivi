@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 """Central RBAC helper.
 
 Provides `apply_permissions(win, user_level)` implementing the exact RBAC matrix
@@ -16,7 +17,7 @@ Important Cadre rule (verbatim from the requirement):
  statistiques mais ne change pas le reste"
 
 This helper implements that exactly: cadre can create/update users but the
-user-level widget (`u_lvl`) is restricted to a single choice '4 - Opérateurs'
+user-level widget (`u_lvl`) is restricted to a single choice '4 - OpÃ©rateurs'
 and disabled. Cadre does not see dashboard/statistics tabs (hidden).
 """
 
@@ -217,13 +218,13 @@ def apply_permissions(win: Any, user_level: Any) -> None:
         _enable('btn_pdf', False)
 
         # Cadre may create and modify users BUT only as level 4 (operators).
-        # Enforce UI: restrict u_lvl choices to a single '4 - Opérateurs' and disable the widget.
+        # Enforce UI: restrict u_lvl choices to a single '4 - OpÃ©rateurs' and disable the widget.
         u_lvl = _get(win, 'u_lvl')
         if u_lvl is not None:
             try:
                 if hasattr(u_lvl, 'clear') and hasattr(u_lvl, 'addItems'):
                     u_lvl.clear()
-                    u_lvl.addItems(['4 - Opérateurs'])
+                    u_lvl.addItems(['4 - OpÃ©rateurs'])
                     try:
                         u_lvl.setCurrentIndex(0)
                     except Exception:
@@ -231,7 +232,7 @@ def apply_permissions(win: Any, user_level: Any) -> None:
                 else:
                     try:
                         # combobox-like alternatives
-                        u_lvl.setCurrentText('4 - Opérateurs')
+                        u_lvl.setCurrentText('4 - OpÃ©rateurs')
                     except Exception:
                         pass
                 u_lvl.setEnabled(False)
@@ -265,4 +266,5 @@ def apply_permissions(win: Any, user_level: Any) -> None:
     _enable('btn_csv', False)
     _enable('btn_pdf', False)
     _enable('btn_late', False)
+
 

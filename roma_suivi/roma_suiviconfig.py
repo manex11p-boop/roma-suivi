@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Gestion de la configuration et des paramÃ¨tres applicatifs."""
 
 
@@ -115,5 +116,6 @@ def load_settings(config_path: Path | None = None) -> Settings:
         base_dir=Path.cwd(),
         config=config,
     )
+
 
 

@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Dialogues pour crÃ©er ou modifier un envoi."""
 
 
@@ -85,5 +86,6 @@ class ShipmentDialog(QDialog):  # pragma: no cover - nÃ©cessite Qt
             "commentaire_reception": self.input_commentaire.toPlainText(),
         }
         super().accept()
+
 
 

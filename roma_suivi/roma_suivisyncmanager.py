@@ -1,4 +1,5 @@
-﻿from __future__ import annotations
+﻿# -*- coding: utf-8 -*-
+from __future__ import annotations
 """Gestion de la synchronisation hors-ligne/ligne."""
 
 
@@ -94,5 +95,6 @@ class SyncManager:
         """Applique des changements reÃ§us du cloud."""
 
         self.local_store.sync_changes(changes)
+
 
 

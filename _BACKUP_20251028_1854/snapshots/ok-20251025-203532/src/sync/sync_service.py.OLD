@@ -1,0 +1,250 @@
+import json
+import time
+import threading
+import os
+import traceback
+from src.config import (
+    SYNC_INTERVAL_SEC,
+    LOG_PATH,
+    SUPABASE_TABLE_ENVOIS,
+    SUPABASE_TABLE_ARCHIVES,
+)
+from src.db.sqlite_db import get_conn
+
+# Client Supabase (utilise variables d'env SUPABASE_URL / SUPABASE_ANON_KEY)
+try:
+    from supabase import create_client, Client
+
+    _sup_url = os.getenv("SUPABASE_URL")
+    _sup_key = os.getenv("SUPABASE_ANON_KEY")
+    supabase: "Client|None" = (
+        create_client(_sup_url, _sup_key) if (_sup_url and _sup_key) else None
+    )
+except Exception:
+    supabase = None
+
+
+def log(msg: str):
+    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOG_PATH, "a", encoding="utf-8") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+
+
+def push_outbox():
+    if not supabase:
+        return False
+    conn = get_conn()
+    c = conn.cursor()
+    rows = c.execute(
+        "SELECT * FROM outbox WHERE status='pending' ORDER BY created_at LIMIT 100"
+    ).fetchall()
+    sent_any = False
+    for r in rows:
+        try:
+            payload = json.loads(r["payload"]) if r["payload"] else None
+            if r["op"] == "create":
+                supabase.table(SUPABASE_TABLE_ENVOIS).insert(payload).execute()
+            elif r["op"] == "update":
+                supabase.table(SUPABASE_TABLE_ENVOIS).update(payload).eq(
+                    "id", r["row_id"]
+                ).execute()
+            elif r["op"] == "delete":
+                supabase.table(SUPABASE_TABLE_ENVOIS).delete().eq(
+                    "id", r["row_id"]
+                ).execute()
+            c.execute("UPDATE outbox SET status='sent' WHERE id=?", (r["id"],))
+            sent_any = True
+        except Exception as e:
+            c.execute("UPDATE outbox SET status='error' WHERE id=?", (r["id"],))
+            log(f"PUSH error {r['id']}: {e}")
+    conn.commit()
+    conn.close()
+    return sent_any
+
+
+def pull_changes():
+    if not supabase:
+        return 0
+
+    # simplifié : on récupère tout et on re-upsert local (à optimiser avec updated_at/replication)
+    try:
+        data = supabase.table(SUPABASE_TABLE_ENVOIS).select("*").execute()
+        items = data.data or []
+        conn = get_conn()
+        c = conn.cursor()
+        for it in items:
+            # upsert minimal
+            c.execute(
+                """INSERT OR REPLACE INTO envois (id, ref, client, statut, updated_at)
+                         VALUES (?, ?, ?, ?, COALESCE(?, strftime('%s','now')))""",
+                (
+                    it.get("id"),
+                    it.get("ref"),
+                    it.get("client"),
+                    it.get("statut"),
+                    it.get("updated_at"),
+                ),
+            )
+        conn.commit()
+        conn.close()
+        return len(items)
+    except Exception as e:
+        log(f"PULL error: {e}")
+        return 0
+
+
+def _parse_dt_maybe(s: str):
+    if not s:
+        return None
+    s = str(s).strip()
+    if not s:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return time.strptime(s, fmt)
+        except Exception:
+            continue
+    return None
+
+
+def _to_iso_now():
+    # yyyy-mm-dd HH:MM:SS
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+
+
+def archive_due_shipments() -> dict:
+    """Find envois with etat_reception='Conforme' and date_reception older than 3 days.
+    Insert them into local 'archives' and push to Supabase if available.
+    Delete from 'envois' ONLY if cloud insertion succeeded.
+
+    Returns summary counters.
+    """
+    out = {
+        "found": 0,
+        "archived_local": 0,
+        "archived_cloud": 0,
+        "deleted_active": 0,
+        "errors": [],
+    }
+    try:
+        now_ts = time.time()
+        cutoff_ts = now_ts - 3 * 24 * 3600
+        conn = get_conn()
+        import sqlite3 as _sqlite3
+
+        conn.row_factory = _sqlite3.Row
+        c = conn.cursor()
+        rows = c.execute(
+            """
+            SELECT id, reference, expediteur, destinataire, statut, etat_reception,
+                   date_envoi, date_reception, poids_kg, transporteur, mode, cout_transport
+            FROM envois
+            WHERE etat_reception = :ok AND date_reception IS NOT NULL AND TRIM(date_reception) <> ''
+            """,
+            {"ok": "Conforme"},
+        ).fetchall()
+        out["found"] = len(rows)
+        for r in rows:
+            try:
+                dt_struct = _parse_dt_maybe(r["date_reception"])
+                if not dt_struct:
+                    continue
+                recv_ts = time.mktime(dt_struct)
+                if recv_ts >= cutoff_ts:
+                    continue  # not old enough
+
+                payload = {
+                    "id": r["id"],
+                    "reference": r["reference"],
+                    "expediteur": r["expediteur"],
+                    "destinataire": r["destinataire"],
+                    "statut": r["statut"],
+                    "etat_reception": r["etat_reception"],
+                    "date_envoi": r["date_envoi"],
+                    "date_reception": r["date_reception"],
+                    "date_archivage": _to_iso_now(),
+                    "poids": r["poids_kg"],
+                    "transporteur": r["transporteur"],
+                    "mode": r["mode"],
+                    "cout_transport": r["cout_transport"],
+                }
+                # 1) local insert/update archives
+                c.execute(
+                    """
+                    INSERT OR REPLACE INTO archives
+                    (id, reference, expediteur, destinataire, statut, etat_reception,
+                     date_envoi, date_reception, date_archivage,
+                     poids, transporteur, mode, cout_transport, synced)
+                    VALUES
+                    (:id, :reference, :expediteur, :destinataire, :statut, :etat_reception,
+                     :date_envoi, :date_reception, :date_archivage,
+                     :poids, :transporteur, :mode, :cout_transport, 0)
+                    """,
+                    payload,
+                )
+                out["archived_local"] += 1
+
+                cloud_ok = False
+                if supabase:
+                    try:
+                        supabase.table(SUPABASE_TABLE_ARCHIVES).insert(
+                            payload
+                        ).execute()
+                        cloud_ok = True
+                    except Exception as e:
+                        log(f"ARCHIVE cloud insert failed for id={r['id']}: {e}")
+                        cloud_ok = False
+                else:
+                    # no cloud configured -> leave synced=0 and keep active row
+                    cloud_ok = False
+
+                if cloud_ok:
+                    c.execute(
+                        "UPDATE archives SET synced=1 WHERE id=:id", {"id": r["id"]}
+                    )
+                    out["archived_cloud"] += 1
+                    # Delete from active after successful cloud
+                    c.execute("DELETE FROM envois WHERE id=:id", {"id": r["id"]})
+                    out["deleted_active"] += 1
+            except Exception as e:
+                out["errors"].append(f"id={r['id']} err={e}")
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        out["errors"].append(str(e))
+        try:
+            log("archive_due_shipments error: " + str(e))
+        except Exception:
+            pass
+    return out
+
+
+class SyncService(threading.Thread):
+    def __init__(self):
+        super().__init__(daemon=True)
+        self._stop = False
+
+    def run(self):
+        log("SyncService started")
+        while not self._stop:
+            try:
+                # archive due shipments first to reduce active table size progressively
+                arch = archive_due_shipments()
+                pushed = push_outbox()
+                pulled = pull_changes()
+                if (
+                    pushed
+                    or pulled
+                    or arch.get("archived_local")
+                    or arch.get("archived_cloud")
+                ):
+                    log(
+                        f"cycle ok: archived_local={arch.get('archived_local')} archived_cloud={arch.get('archived_cloud')} "
+                        f"deleted_active={arch.get('deleted_active')} pushed={pushed} pulled={pulled}"
+                    )
+            except Exception as e:
+                log("cycle error: " + str(e) + "\n" + traceback.format_exc())
+            time.sleep(SYNC_INTERVAL_SEC)
+
+    def stop(self):
+        self._stop = True

@@ -1,3 +1,4 @@
+﻿# -*- coding: utf-8 -*-
 from dotenv import load_dotenv
 import os
 load_dotenv()
@@ -30,3 +31,4 @@ if os.path.exists(envpath):
             print(line.strip())
 else:
     print('\n.no .env file in project root')
+

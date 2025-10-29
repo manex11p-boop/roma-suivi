@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run ROMA",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile","-ExecutionPolicy","Bypass",
+        "-Command",
+        "Qt5Agg='Qt5Agg'; \"C:\\Users\\hp\\Desktop\\SUIVI_clean\\.venv\\Scripts\\python.exe\" \"C:\\Users\\hp\\Desktop\\SUIVI_clean\\main_app.py\""
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Backup: snapshot complet",
+      "type": "shell",
+      "command": "python backup_project.py",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Backup: vérifier le dernier snapshot",
+      "type": "shell",
+      "command": "python tools/verify_backup.py",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}
