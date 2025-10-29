@@ -179,12 +179,49 @@ class DataStore:
         # meta
         cols_m_sql = ",".join([f"{n} {t}" for n, t in _META_COLS])
         cur.execute(f"CREATE TABLE IF NOT EXISTS meta ({cols_m_sql})")
-        # index lÃ©gers
-        cur.execute(
-            "CREATE INDEX IF NOT EXISTS idx_envois_updated ON envois(updated_at)"
-        )
+        # 🛑 MIGRATION CRITIQUE : Ajout colonne commentaire_recp pour résolution administrative
+        self._migrate_add_commentaire_recp_column(cur)
+        
+        # index lÃ©gers (après migration des colonnes)
+        try:
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_envois_updated ON envois(updated_at)"
+            )
+        except sqlite3.OperationalError:
+            # Ignore si la colonne updated_at n'existe pas encore
+            pass
         cur.execute("CREATE INDEX IF NOT EXISTS idx_queue_synced ON ops_queue(synced)")
+        
         self._conn.commit()
+
+    def _migrate_add_commentaire_recp_column(self, cursor):
+        """
+        🛑 MIGRATION CRITIQUE : Ajoute la colonne commentaire_recp si elle n'existe pas.
+        Cette fonction résout définitivement l'erreur 'no such column commentaire_recp'.
+        """
+        try:
+            # Tentative d'ajout de la colonne commentaire_recp
+            cursor.execute("ALTER TABLE envois ADD COLUMN commentaire_recp TEXT NULL")
+            print("[MIGRATION DB OK] Colonne 'commentaire_recp' ajoutée avec succès.")
+        except sqlite3.OperationalError as e:
+            error_msg = str(e).lower()
+            if 'duplicate column name' in error_msg or 'already exists' in error_msg:
+                print("[MIGRATION DB SKIP] Colonne 'commentaire_recp' existe déjà.")
+            else:
+                print(f"[MIGRATION DB WARNING] Erreur lors de l'ajout de la colonne: {e}")
+        except Exception as e:
+            print(f"[MIGRATION DB ERROR] Erreur critique lors de l'ajout de commentaire_recp: {e}")
+        
+        # Vérification finale que la colonne existe bien
+        try:
+            cursor.execute("PRAGMA table_info(envois)")
+            columns = [row[1] for row in cursor.fetchall()]
+            if 'commentaire_recp' in columns:
+                print("[MIGRATION DB VALIDATION] Colonne commentaire_recp confirmée présente.")
+            else:
+                print("[MIGRATION DB FAILED] Colonne commentaire_recp toujours manquante !")
+        except Exception as e:
+            print(f"[MIGRATION DB ERROR] Impossible de vérifier la colonne: {e}")
 
     # ---------------- Utilities ----------------
     def close(self):
