@@ -1,0 +1,16 @@
+name: Bug
+description: Signaler un bug
+labels: ["bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes de reproduction
+  - type: textarea
+    id: expected
+    attributes:
+      label: Résultat attendu
+  - type: textarea
+    id: actual
+    attributes:
+      label: Résultat observé

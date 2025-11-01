@@ -447,6 +447,24 @@ class DataStore:
         except Exception as e:
             return False, str(e)
 
+    def get_commentaire_recp_by_id(self, envoi_id: str) -> Optional[str]:
+        """
+        Récupère uniquement le commentaire de réception pour un envoi spécifique.
+        Utilisé pour la priorité administrative dans le calcul de statut.
+        """
+        if not envoi_id:
+            return None
+        try:
+            with self._lock:
+                cur = self._conn.execute(
+                    "SELECT commentaire_recp FROM envois WHERE id=?", (envoi_id,)
+                )
+                row = cur.fetchone()
+                return row[0] if row and row[0] else None
+        except Exception as e:
+            print(f"Erreur lors de la récupération de commentaire_recp pour {envoi_id}: {e}")
+            return None
+
     # ---------------- Sync ----------------
     def start_sync(self):
         if self._sync_thread and self._sync_thread.is_alive():
@@ -657,10 +675,19 @@ def ensure_envois_schema(conn):
 
     columns_to_add = {
         "date_reception": "ALTER TABLE envois ADD COLUMN date_reception TEXT",
-        "etat_reception": "ALTER TABLE envois ADD COLUMN etat_reception TEXT",
+        "etat_reception": "ALTER TABLE envois ADD COLUMN etat_reception TEXT", 
         "qte_recue": "ALTER TABLE envois ADD COLUMN qte_recue INTEGER",
         "ecart": "ALTER TABLE envois ADD COLUMN ecart INTEGER",
         "commentaire_recp": "ALTER TABLE envois ADD COLUMN commentaire_recp TEXT",
+        # Colonnes supplémentaires utilisées par l'application
+        "type_envoi": "ALTER TABLE envois ADD COLUMN type_envoi TEXT",
+        "commentaire_recep": "ALTER TABLE envois ADD COLUMN commentaire_recep TEXT",
+        "date_prevue": "ALTER TABLE envois ADD COLUMN date_prevue TEXT", 
+        "quantite_prevue": "ALTER TABLE envois ADD COLUMN quantite_prevue INTEGER",
+        "etat_recep": "ALTER TABLE envois ADD COLUMN etat_recep TEXT",
+        "receptionnaire": "ALTER TABLE envois ADD COLUMN receptionnaire TEXT",
+        "updated_at": "ALTER TABLE envois ADD COLUMN updated_at TEXT",
+        "mode_transport": "ALTER TABLE envois ADD COLUMN mode_transport TEXT",
     }
 
     for col_name, ddl_statement in columns_to_add.items():

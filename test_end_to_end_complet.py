@@ -1,9 +1,10 @@
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 """
-Test end-to-end: hydratation → modification → sauvegarde
+Test de résolution end-to-end avec l'application réelle
 """
-
-import os
+import sqlite3
+import sys
+from datetime import datetime
 import sys
 import uuid
 

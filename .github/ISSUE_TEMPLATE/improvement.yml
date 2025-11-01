@@ -1,0 +1,8 @@
+name: Improvement
+description: Amélioration / Tech debt
+labels: ["improvement"]
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Portée / Impact

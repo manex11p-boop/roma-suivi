@@ -1,0 +1,12 @@
+name: Feature
+description: Demande de fonctionnalité
+labels: ["feature"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Objectif / User story
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critères d’acceptation

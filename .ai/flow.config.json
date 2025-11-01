@@ -1,0 +1,16 @@
+{
+  "project": "ROMA Suivi des envois",
+  "memory_bank": ".ai/memory_bank.md",
+  "rules": ".ai/rules.md",
+  "default_prompts": {
+    "apply_rules": ".ai/prompts/apply_rules.md",
+    "bug_plus": ".ai/prompts/bug_plus.md",
+    "new_feature": ".ai/prompts/new_feature.md",
+    "code_review": ".ai/prompts/code_review.md"
+  },
+  "domain_constants": {
+    "statuses": ["En attente","Action requise","Conforme"],
+    "colors": {"En attente":"#FFA500","Action requise":"#E53935","Conforme":"#2E7D32"},
+    "problem_etats_reception": ["Non-conforme","Incomplet","Endommagé","Refusé"]
+  }
+}

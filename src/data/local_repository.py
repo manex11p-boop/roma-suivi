@@ -78,7 +78,7 @@ class LocalRepository:
                 "ecart": data.get("ecart", 0),
                 "receptionnaire": data.get("receptionnaire", ""),
                 "date_reception": data.get("date_reception", ""),
-                "commentaire_reception": data.get("commentaire_reception", ""),
+                "commentaire_recp": data.get("commentaire_recp", data.get("commentaire_reception", "")),  # Support des deux noms
                 "etat_reception": data.get("etat_reception", ""),
                 "date_prevue": data.get("date_prevue", ""),
                 "poids_kg": data.get("poids_kg", 0),
@@ -272,10 +272,11 @@ class LocalRepository:
         updates = {
             "qte_recue": qte_recue,
             "receptionnaire": receptionnaire,
-            "commentaire_reception": commentaire,
+            "commentaire_recp": commentaire,  # Utiliser le bon nom de colonne
             "date_reception": datetime.now().strftime("%Y-%m-%d"),
             "etat_reception": etat_reception,  # Utilise l'état sélectionné par l'utilisateur
-            "statut": "Livré",
+            # Note: statut sera recalculé automatiquement selon les règles métier
+            # Seuls les admin_override peuvent forcer un statut
         }
 
         # Calculer l'écart
@@ -322,24 +323,24 @@ class LocalRepository:
             )
             stats["par_statut"] = dict(cursor.fetchall())
 
-            # Envois en attente
+            # Envois en attente (statut canonique)
             cursor.execute(
                 """
                 SELECT COUNT(*) 
                 FROM envois 
                 WHERE deleted_at IS NULL 
-                AND (statut NOT IN ('Livré', 'Annulé') OR statut IS NULL)
+                AND (statut = 'En attente' OR statut IS NULL)
             """
             )
             stats["en_attente"] = cursor.fetchone()[0]
 
-            # Livraisons récentes (7 derniers jours)
+            # Livraisons récentes (7 derniers jours) → statuts "Conforme"
             cursor.execute(
                 """
                 SELECT COUNT(*) 
                 FROM envois 
                 WHERE deleted_at IS NULL 
-                AND statut = 'Livré'
+                AND statut = 'Conforme'
                 AND date_reception >= date('now', '-7 days')
             """
             )
@@ -350,6 +351,32 @@ class LocalRepository:
         except Exception as e:
             print(f"[ERROR] Erreur calcul statistiques: {e}")
             return {}
+        finally:
+            conn.close()
+
+    def get_commentaire_recp_by_id(self, envoi_id: str) -> Optional[str]:
+        """Récupère uniquement le commentaire de réception pour un envoi spécifique.
+        
+        Args:
+            envoi_id: ID de l'envoi
+            
+        Returns:
+            Le commentaire de réception ou None si non trouvé
+        """
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        
+        try:
+            cursor.execute(
+                "SELECT commentaire_recp FROM envois WHERE id = ?",
+                (str(envoi_id),)
+            )
+            result = cursor.fetchone()
+            return result["commentaire_recp"] if result else None
+            
+        except Exception as e:
+            print(f"[ERROR] Erreur récupération commentaire_recp: {e}")
+            return None
         finally:
             conn.close()
 

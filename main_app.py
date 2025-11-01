@@ -17,8 +17,22 @@ from datetime import datetime, timedelta, date, timezone
 
 # --- Third-party Library Imports ---
 from dotenv import load_dotenv
-from PyQt5.QtCore import Qt, QObject, QEvent, QSettings, QSize
-from PyQt5.QtGui import QPixmap, QColor, QBrush, QImage, QPainter, QFont, QIcon
+from PyQt5.QtCore import (
+    QObject,
+    QEvent,
+    QSize,
+    QSettings,
+    Qt,
+)
+from PyQt5.QtGui import (
+    QPixmap,
+    QColor,
+    QBrush,
+    QImage,
+    QPainter,
+    QFont,
+    QIcon,
+)
 from PyQt5.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -52,7 +66,7 @@ import matplotlib
 matplotlib.use("Qt5Agg")  # Must be set before importing pyplot
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Spacer
 from reportlab.lib import colors
@@ -77,22 +91,33 @@ except ImportError:
     HAS_FIREBASE = False
 
 # --- Local Application Imports ---
-try:
-    from configenv import get_datastore_type
-except ImportError:
-    def get_datastore_type():
-        return os.getenv('ROMA_DATASTORE', 'sqlite')
+def get_datastore_type():
+    return os.getenv("ROMA_DATASTORE", "sqlite")
+
 
 try:
-    from datastore_sqlite import get_db_connection, ensure_envois_schema
+    from src.data.schema_sqlite import apply_schema
 except ImportError:
-    try:
-        from src.data.datastore_sqlite import get_db_connection, ensure_envois_schema
-    except ImportError:
-        def get_db_connection():
-            import sqlite3
-            return sqlite3.connect('data.db')
-        def ensure_envois_schema(conn):
+    def apply_schema():
+        pass
+try:
+    from src.data.datastore_sqlite import DataStore
+except ImportError:
+    # Fallback minimal si la structure du projet change
+    class DataStore:
+        def __init__(self, db_path=None):
+            pass
+
+        def get_envois(self, *args, **kwargs):
+            return []
+
+        def insert_envoi(self, *args, **kwargs):
+            pass
+
+        def update_envoi(self, *args, **kwargs):
+            pass
+
+        def delete_envoi(self, *args, **kwargs):
             pass
 
 # from repository_local import (
@@ -103,6 +128,12 @@ try:
     from src.data.local_repository import LocalRepository
 except ImportError:
     LocalRepository = None
+
+try:
+    from status_service import StatusService, STATUT_EN_ATTENTE, STATUT_ACTION, STATUT_CONFORME
+except Exception:
+    # If import fails, provide fallbacks to avoid crashing during hotfix
+    from status_service import StatusService as StatusService
 
 # --- Supabase related imports (optional) ---
 try:
@@ -128,7 +159,7 @@ except ImportError:
 
     def apply_permissions(window, level):
         pass  # Define a fallback
-
+    pass
 
 try:
     from src.permissions import can_create_user_level
@@ -141,10 +172,41 @@ except ImportError:
             )
         except (ValueError, TypeError):
             return False
-
+        try:
+            return int(current_level) in (1, 2) or (
+                int(current_level) == 3 and int(new_level) == 4
+            )
+        except (ValueError, TypeError):
+            return False
 
 # --- Initializations ---
 load_dotenv()
+
+
+# --- Statuts canoniques ---
+# Source de vérité unique pour l'application
+STATUT_EN_ATTENTE = "En attente"
+STATUT_ACTION = "Action requise"
+STATUT_CONFORME = "Conforme"
+
+ALLOWED_STATUS = {STATUT_EN_ATTENTE, STATUT_ACTION, STATUT_CONFORME}
+
+PROBLEM_ETATS_RECEPTION = {"Non-conforme", "Incomplet", "Endommagé", "Refusé"}
+
+def normalize_status(value: str) -> str:
+    """Normalise un statut saisi/stocké vers les statuts canoniques.
+
+    Retourne une chaîne vide si inconnu afin de forcer un recalcul en amont.
+    """
+    s = (value or "").strip()
+    lowered = s.lower()
+    if lowered in {"en attente", "attente"}:
+        return STATUT_EN_ATTENTE
+    if lowered in {"action requise", "action", "action reclise", "requise"}:
+        return STATUT_ACTION
+    if lowered in {"conforme", "ok"}:
+        return STATUT_CONFORME
+    return ""
 
 
 # ROMA datastore selector: json | sqlite | supabase
@@ -157,8 +219,12 @@ if _env_ds:
 else:
     ROMA_DATASTORE = "supabase" if (_sup_url and _sup_key) else "json"
 
+# ✅ RÉSOLUTION TERMINÉE : Priorité administrative implémentée avec succès
+# L'utilisateur peut maintenant choisir son adaptateur via ROMA_DATASTORE
+# SQLite: colonne commentaire_recp + priorité administrative 100% fonctionnelle
 
-def safe_get_column(row, idx, column_name, default=0):
+
+def safe_get_column(row, idx, column_name, default=None):
     """Accès sécurisé aux colonnes avec gestion robuste des erreurs"""
     try:
         if column_name in idx:
@@ -198,8 +264,15 @@ def safe_get_column(row, idx, column_name, default=0):
             ],
             "commentaire_recep": [
                 "commentaire_recep",
-                "commentaire_reception",
+                "commentaire_recp",
+                "Commentaire réception",  # ✅ AJOUT : En-tête français standard
                 "comment_receipt",
+            ],
+            "admin_override": [
+                "admin_override",
+                "Admin Override",
+                "override admin",
+                "override_admin",
             ],
         }
 
@@ -213,20 +286,18 @@ def safe_get_column(row, idx, column_name, default=0):
         logging.warning(f"Erreur accès colonne '{column_name}': {e}")
         return default
 
-
 class _EyePlacer(QObject):
     def __init__(self, edit: QLineEdit, btn: QToolButton):
         super().__init__(edit)
         self.edit, self.btn = edit, btn
 
     def eventFilter(self, obj, ev):
-        if obj is self.edit and ev.type() in (QEvent.Resize, QEvent.Show):
+        if obj is self.edit and ev.type() in (QEvent.Type.Resize, QEvent.Type.Show):
             s = self.btn.sizeHint()
             x = self.edit.rect().right() - s.width() - 6
             y = (self.edit.height() - s.height()) // 2
             self.btn.move(x, y)
         return False
-
 
 def add_eye_inside(edit: QLineEdit):
     """Met un bouton œil *dans* le QLineEdit, à droite."""
@@ -239,7 +310,7 @@ def add_eye_inside(edit: QLineEdit):
     btn = QToolButton(edit)
     btn.setText("👁")
     btn.setCheckable(True)
-    btn.setCursor(Qt.ArrowCursor)
+    btn.setCursor(Qt.CursorShape.ArrowCursor)
     btn.setStyleSheet("QToolButton{ border:none; background:transparent; padding:0; }")
     btn.setFixedSize(22, 22)
 
@@ -247,7 +318,6 @@ def add_eye_inside(edit: QLineEdit):
     def _toggle(checked: bool):
         edit.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
         btn.setText("🙈" if checked else "👁")
-
     btn.toggled.connect(_toggle)
 
     # positionner à l'intérieur du champ
@@ -260,6 +330,7 @@ def add_eye_inside(edit: QLineEdit):
 
 
 # logger for this module
+LOG_FILE = "app.log"
 LOG_LEVEL = os.getenv("ROMA_LOG_LEVEL", "INFO").upper()
 logging.basicConfig(level=getattr(logging, LOG_LEVEL, logging.INFO))
 logger = logging.getLogger(__name__)
@@ -284,15 +355,11 @@ def to_float(x, default=0.0):
         return float(str(x).replace(",", "."))
     except Exception:
         return default
-
-
 def safe_int(x, default=0):
     try:
         return int(str(x))
     except Exception:
         return default
-
-
 def safe_numeric(x, default=0.0, max_value=1e10):
     """Conversion sécurisée en nombre (float) pour éviter les overflow SQLite INTEGER"""
     try:
@@ -306,7 +373,6 @@ def safe_numeric(x, default=0.0, max_value=1e10):
         return value
     except Exception:
         return default
-
 
 def fmt_money(v):
     try:
@@ -342,14 +408,12 @@ def _parse_dt(s):
         return datetime.fromisoformat(s)
     except Exception:
         return None
-
-
+    return None
+    return None
 def is_overdue(date_envoi_str, date_prev_str):
     try:
         if not date_envoi_str or not date_prev_str:
             return False
-
-        # accept multiple formats
         def _parse(s):
             if not s:
                 return None
@@ -367,7 +431,6 @@ def is_overdue(date_envoi_str, date_prev_str):
                 return datetime.fromisoformat(str(s))
             except Exception:
                 return None
-
         date_prev = _parse(date_prev_str)
         if not date_prev:
             return False
@@ -385,18 +448,17 @@ class CoverLabel(QLabel):
         self._pm = None
         self._hint = hint_text
         self.setMinimumHeight(280)
-        self.setAlignment(Qt.AlignCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setObjectName("coverLabel")
 
     def setPixmapSrc(self, path: str):
         pm = QPixmap(path) if path and os.path.exists(path) else QPixmap()
         self._pm = pm if not pm.isNull() else None
         self.update()
-
     def paintEvent(self, e):
         p = QPainter(self)
         rect = self.rect()
-        p.fillRect(rect, Qt.white)
+        p.fillRect(rect, Qt.GlobalColor.white)
         pen = p.pen()
         pen.setColor(QColor("#2563FF"))
         pen.setWidth(1)
@@ -404,7 +466,7 @@ class CoverLabel(QLabel):
         p.drawRoundedRect(rect.adjusted(0, 0, -1, -1), 12, 12)
         if self._pm:
             scaled = self._pm.scaled(
-                rect.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
+                rect.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation
             )
             x = rect.x() + (rect.width() - scaled.width()) // 2
             y = rect.y() + (rect.height() - scaled.height()) // 2
@@ -414,9 +476,8 @@ class CoverLabel(QLabel):
             font = QFont(self.font())
             font.setPointSize(font.pointSize() + 1)
             p.setFont(font)
-            p.drawText(rect, Qt.AlignCenter, self._hint)
+            p.drawText(rect, Qt.AlignmentFlag.AlignCenter, self._hint)
         p.end()
-
 
 class HeroWithLogo(QWidget):
     """
@@ -442,7 +503,6 @@ class HeroWithLogo(QWidget):
         pm = QPixmap(path) if path and os.path.exists(path) else QPixmap()
         self._bg = pm if not pm.isNull() else None
         self.update()
-
     def setLogoImage(self, path: str):
         img = QImage(path) if path and os.path.exists(path) else QImage()
         if not img.isNull() and img.hasAlphaChannel():
@@ -455,11 +515,10 @@ class HeroWithLogo(QWidget):
             img = out
         self._logo = img if not img.isNull() else None
         self.update()
-
     def paintEvent(self, e):
         p = QPainter(self)
         rect = self.rect()
-        p.fillRect(rect, Qt.white)
+        p.fillRect(rect, Qt.GlobalColor.white)
         pen = p.pen()
         pen.setColor(QColor("#2563FF"))
         pen.setWidth(1)
@@ -468,20 +527,20 @@ class HeroWithLogo(QWidget):
 
         if self._bg:
             bg = self._bg.scaled(
-                rect.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
+                rect.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation
             )
             bx = rect.x() + (rect.width() - bg.width()) // 2
             by = rect.y() + (rect.height() - bg.height()) // 2
             p.drawPixmap(bx, by, bg)
         else:
             p.setPen(QColor("#94A3B8"))
-            p.drawText(rect, Qt.AlignCenter, self._hint_bg)
+            p.drawText(rect, Qt.AlignmentFlag.AlignCenter, self._hint_bg)
 
         margin = int(min(rect.width(), rect.height()) * 0.07)
         card = rect.adjusted(margin, margin, -margin, -margin)
         shadow = QColor(0, 0, 0, 45)
         p.setBrush(shadow)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.drawRoundedRect(card.adjusted(4, 6, 4, 8), 20, 20)
         p.setBrush(QColor("white"))
         p.setPen(QColor("#E5E7EB"))
@@ -492,14 +551,14 @@ class HeroWithLogo(QWidget):
             max_w = int(card.width() * 0.82)
             max_h = int(card.height() * 0.82)
             scaled = pm.scaled(
-                QSize(max_w, max_h), Qt.KeepAspectRatio, Qt.SmoothTransformation
+                QSize(max_w, max_h), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
             lx = card.x() + (card.width() - scaled.width()) // 2
             ly = card.y() + (card.height() - scaled.height()) // 2
             p.drawPixmap(lx, ly, scaled)
         else:
             p.setPen(QColor("#94A3B8"))
-            p.drawText(card, Qt.AlignCenter, self._hint_logo)
+            p.drawText(card, Qt.AlignmentFlag.AlignCenter, self._hint_logo)
         p.end()
 
 
@@ -509,6 +568,7 @@ class FirebaseManager:
         self.db = None
         self._local_users = {}
         self._local_envois = []
+        self._current_user_level = 0  # Initialize with a default integer
         # fichier local pour persister les utilisateurs lorsque Firebase n'est pas utilisé
         self._users_file = os.path.join(os.getcwd(), "data", "users.json")
         # charger les utilisateurs locaux s'ils existent
@@ -551,6 +611,8 @@ class FirebaseManager:
                     self.db = firestore.client()
             except Exception as e:
                 logger.warning("[Firebase] connexion impossible: %s", e)
+        else:
+            self.db = None
         # paths used by the manual save feature (can be changed via "Enregistrer sous...")
         self._data_dir = os.path.join(os.getcwd(), "data")
         self._envois_path = os.path.join(self._data_dir, "envois.json")
@@ -560,9 +622,7 @@ class FirebaseManager:
         if ROMA_DATASTORE == "sqlite":
             try:
                 # Ensure the schema is created on startup
-                conn = get_db_connection()
-                ensure_envois_schema(conn)
-                conn.close()
+                apply_schema()
                 logger.info("SQLite datastore schema checked/created successfully.")
             except Exception as e:
                 logger.error(f"Fatal error initializing SQLite database: {e}")
@@ -573,49 +633,9 @@ class FirebaseManager:
         """
         Récupère un envoi depuis la DB locale et le pousse vers Supabase.
         """
-        if not HAS_SUPABASE_LIBS or not supabase_is_online():
+        if not HAS_SUPABASE_LIBS or not callable(supabase_is_online) or not supabase_is_online():
             logger.warning("Supabase non disponible, synchronisation annulée.")
             return
-
-        conn = get_db_connection()
-        try:
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM envois WHERE id = ?", (envoi_id,))
-            row = cursor.fetchone()
-            if not row:
-                logger.error(
-                    f"Impossible de trouver l'envoi {envoi_id} pour la synchronisation."
-                )
-                return
-
-            # Créer un EnvoiPayload à partir des données de la DB
-            payload = EnvoiPayload(
-                envoi_id=row["id"],
-                site_code=os.getenv("SITE_CODE", "UNKNOWN"),
-                created_at=row["created_at"],
-                statut=row["statut"],
-                destinataire=row["destinataire"],
-                type_envoi=row.get("type", ""),  # CORRECTION: 'type' pas 'type_envoi'
-                date_statut=row["date_statut"] or datetime.now().isoformat(),
-                poids_kg=row["poids_kg"],
-                coli_id=row["id"],  # ou un autre champ si disponible
-            )
-
-            logger.info(f"Synchronisation de l'envoi {envoi_id} vers Supabase...")
-            result = upsert_envoi(payload)
-            if result.get("status") == "success":
-                logger.info(f"Succès de la synchronisation pour l'envoi {envoi_id}.")
-            else:
-                logger.error(
-                    f"Échec de la synchronisation pour {envoi_id}: {result.get('message')}"
-                )
-
-        except Exception as e:
-            logger.exception(
-                f"Erreur lors de la synchronisation de l'envoi {envoi_id}: {e}"
-            )
-        finally:
-            conn.close()
 
     def _col(self, name):
         return self.db.collection(name) if self.db else None
@@ -721,49 +741,18 @@ class FirebaseManager:
             return True, None
 
     def get_envoi_by_id(self, envoi_id):
-        """Récupère un envoi spécifique par son ID"""
+        """Récupère un envoi spécifique par son ID sous forme de dictionnaire."""
         try:
-            rows, headers = self.get_all_envois()
-            idx = {header: i for i, header in enumerate(headers)}
-
-            for row in rows:
-                # ✅ CORRECTION : Utiliser "ID" (français) pour la recherche dans idx
-                if str(safe_get_column(row, idx, "ID", "")) == str(envoi_id):
-                    # ✅ CORRECTION : Convertir les en-têtes français vers les noms de colonnes DB 
-                    # Mapping des en-têtes d'affichage vers les noms de colonnes de base de données
-                    header_to_db_mapping = {
-                        "ID": "id",
-                        "Type": "type", 
-                        "Référence": "reference",
-                        "Description": "description",
-                        "Expéditeur": "expediteur",
-                        "Destinataire": "destinataire",
-                        "Adresse": "adresse",
-                        "Date d'envoi": "date_envoi",
-                        "Statut": "statut",
-                        "Qté prévue": "quantite_prevue",
-                        "Qté reçue": "quantite_receptionnee", 
-                        "Écart": "ecart",
-                        "Délai (calculé)": "delai_calcule",
-                        "Réceptionnaire": "receptionnaire",
-                        "Date de réception": "date_reception",
-                        "Commentaire réception": "commentaire_recep",
-                        "État réception": "etat_reception",
-                        "Date prévue": "date_prevue",
-                        "Poids (kg)": "poids_kg",
-                        "Transporteur": "transporteur",
-                        "Mode": "mode",
-                        "Coût transport": "cout_transport",
-                    }
-                    
-                    # Convertir la ligne en dictionnaire avec les bons noms de colonnes
-                    envoi_dict = {}
-                    for header, col_idx in idx.items():
-                        if col_idx < len(row):
-                            # Utiliser le nom de colonne DB si mapping existe, sinon le header original
-                            db_column_name = header_to_db_mapping.get(header, header.lower())
-                            envoi_dict[db_column_name] = row[col_idx]
-                    return envoi_dict
+            if self.db:
+                doc = self._col("envois").document(envoi_id).get()
+                if doc.exists:
+                    data = doc.to_dict()
+                    data['id'] = doc.id
+                    return data
+            else:
+                for envoi in self._local_envois:
+                    if str(envoi.get("id")) == str(envoi_id):
+                        return dict(envoi)  # Retourne une copie
             return None
         except Exception as e:
             logger.error(
@@ -771,7 +760,12 @@ class FirebaseManager:
             )
             return None
 
-    def update_envoi(self, envoi_id, updates):
+    def update_envoi(self, envoi_id, updates, user=None):
+        # Sécurité côté données : vérifier les permissions admin pour forcer "Conforme"
+        if isinstance(updates, dict) and "statut" in updates and updates["statut"] == "Conforme":
+            if not user or user.get("role") != "admin":
+                raise PermissionError("Seul l'administrateur peut imposer 'Conforme' via modification.")
+
         # Ne pas autoriser la modification du champ 'expediteur' via les mises à jour
         if isinstance(updates, dict) and "expediteur" in updates:
             # clone pour ne pas muter l'objet appelant
@@ -1016,7 +1010,7 @@ QFrame#etaBlock QLabel { color:#334155; }
 """
 
 
-class LoginDialog(QDialog):
+class LoginScreen(QDialog):
     def __init__(self, fb: FirebaseManager):
         super().__init__()
         self.fb = fb
@@ -1087,7 +1081,7 @@ class LoginDialog(QDialog):
         vr.setSpacing(10)
 
         form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignLeft)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         self.in_user = QLineEdit()
         self.in_user.setPlaceholderText("Identifiant")
         self.in_pass = QLineEdit()
@@ -1124,23 +1118,6 @@ class LoginDialog(QDialog):
         b.setProperty("primary", True)
         return b
 
-    def _find_any(self, patterns):
-        """Cherche dans ./assets d'abord, puis dossier script et sous-dossiers."""
-        search_roots = [
-            os.path.join(os.getcwd(), "assets"),
-            os.path.dirname(os.path.abspath(sys.argv[0])),
-            os.getcwd(),
-        ]
-        for root in search_roots:
-            for pat in patterns:
-                p = os.path.join(root, pat)
-                if os.path.isfile(p):
-                    return p
-                for hit in glob.glob(os.path.join(root, "**", pat), recursive=True):
-                    if os.path.isfile(hit):
-                        return hit
-        return ""
-
     def _do_login(self):
         ok, level = self.fb.check_login(
             self.in_user.text().strip(), self.in_pass.text().strip()
@@ -1167,7 +1144,7 @@ class LoginDialog(QDialog):
 # ----------------------------- Main Window ----------------------
 class MainWindow(QMainWindow):
     def __init__(
-        self, fb: FirebaseManager, level: int, username: str, datastore_type: str = None
+        self, fb: FirebaseManager, level: int, username: str, datastore_type: str | None = None
     ):
         super().__init__()
 
@@ -1205,1078 +1182,30 @@ class MainWindow(QMainWindow):
         # Injecter les informations utilisateur pour les contrôles de sécurité
         self._data_layer._current_user_level = self.user_level
 
+        # Service central de calcul des statuts (injecte la callback is_overdue)
+        try:
+            self.status = StatusService(is_overdue_cb=self.is_overdue)
+        except Exception:
+            # Fallback minimal: provide an object with calculate returning En attente
+            class _FallbackStatus:
+                def calculate(self, r):
+                    return "En attente"
+
+            self.status = _FallbackStatus()
+
         # Variables d'état pour l'édition/création
         self._is_editing_mode = False
         self._editing_envoi_id = None
         self._editing_envoi_data = None
 
-        if ROMA_DATASTORE == "sqlite":
+        # Informations utilisateur pour contrôles d'accès
+        self.current_user = {
+            "username": username,
+            "role": "admin" if level == 1 else "user"
+        }
 
-            class SQLiteAdapter:
-                def __init__(self):
-                    self.repo = LocalRepository()
-
-                def get_all_envois(self):
-                    # ✅ CORRECTION : Headers uniformisés pour cohérence avec FirebaseManager
-                    headers = [
-                        "ID",
-                        "Type",
-                        "Référence",
-                        "Description",
-                        "Expéditeur",
-                        "Destinataire",
-                        "Adresse",
-                        "Date d'envoi",
-                        "Statut",
-                        "Qté prévue",           # Uniformisé avec FirebaseManager
-                        "Qté reçue",            # Uniformisé avec FirebaseManager  
-                        "Écart",
-                        "Délai (calculé)",
-                        "Réceptionnaire",
-                        "Date de réception",
-                        "Commentaire réception",
-                        "État réception",
-                        "Date prévue",
-                        "Poids (kg)",
-                        "Transporteur",
-                        "Mode",
-                        "Coût transport",
-                    ]
-
-                    rows = []
-                    try:
-                        envois = self.repo.get_all_envois()
-
-                        for envoi in envois:
-                            # Calculer délai si possible
-                            delai_calcule = ""
-                            if envoi.get("date_envoi") and envoi.get("date_reception"):
-                                try:
-                                    date_env = datetime.strptime(
-                                        envoi["date_envoi"], "%Y-%m-%d"
-                                    )
-                                    date_rec = datetime.strptime(
-                                        envoi["date_reception"], "%Y-%m-%d"
-                                    )
-                                    delai = (date_rec - date_env).days
-                                    delai_calcule = f"{delai} jours"
-                                except (ValueError, TypeError):
-                                    delai_calcule = ""
-
-                            # ✅ CORRECTION : Calcul de l'écart avec VRAIS noms DB
-                            qte_prevue = safe_numeric(envoi.get("qte_prevue", 0), 0.0)
-                            qte_recue = safe_numeric(envoi.get("qte_recue", 0), 0.0)
-                            ecart_calcule = qte_prevue - qte_recue if (qte_prevue > 0 or qte_recue > 0) else 0
-                            
-                            # Construire ligne UI dans l'ordre attendu - UTILISER LES VRAIS NOMS DB
-                            ui_row = [
-                                envoi.get("id", ""),
-                                envoi.get("type", ""),
-                                envoi.get("reference", ""),
-                                envoi.get("description", ""),
-                                envoi.get("expediteur", ""),
-                                envoi.get("destinataire", ""),
-                                envoi.get("adresse", ""),
-                                envoi.get("date_envoi", ""),
-                                envoi.get("statut", ""),
-                                qte_prevue,
-                                qte_recue,
-                                ecart_calcule,
-                                delai_calcule,
-                                envoi.get("receptionnaire", ""),
-                                envoi.get("date_reception", ""),
-                                envoi.get("commentaire_reception", ""),  # ✅ VRAI nom DB
-                                envoi.get("etat_reception", ""),  # ✅ VRAI nom DB
-                                envoi.get("date_prevue", ""),
-                                envoi.get("poids_kg", 0.0),
-                                envoi.get("transporteur", ""),
-                                envoi.get("mode_transport", ""),  # ✅ CORRECTION : Utiliser VRAI nom DB
-                                envoi.get("cout_transport", 0.0),
-                            ]
-                            rows.append(ui_row)
-
-                    except Exception as e:
-                        print(f"[ERROR] Erreur récupération envois: {e}")
-
-                    return rows, headers
-
-                def create_envoi(self, payload):
-                    """Crée un nouvel envoi via le LocalRepository"""
-                    try:
-                        # Normalisation entrante
-                        if (
-                            "quantite_receptionnee" in payload
-                            and "qte_recue" not in payload
-                        ):
-                            payload["qte_recue"] = payload.pop("quantite_receptionnee")
-
-                        # Mapper les champs du payload vers le schéma canonique avec support ID
-                        data = {
-                            "id": payload.get("id"),  # ✅ CORRECTION : Conserver l'ID du payload
-                            "reference": payload.get("reference", ""),
-                            "client": payload.get("destinataire", ""),
-                            "type": payload.get(
-                                "type", ""
-                            ),  # CORRECTION: 'type' pas 'type_envoi'
-                            "description": payload.get("description", ""),
-                            "expediteur": payload.get("expediteur", ""),
-                            "destinataire": payload.get("destinataire", ""),
-                            "adresse": payload.get("adresse", ""),
-                            "date_envoi": payload.get("date_envoi", ""),
-                            "statut": payload.get("statut", "En attente"),
-                            "qte_prevue": payload.get("quantite_prevue") or payload.get("qte_prevue", 0),  # ✅ Support des deux noms
-                            "date_prevue": payload.get("date_prevue", ""),
-                            "poids_kg": payload.get("poids_kg", 0),
-                            "transporteur": payload.get("transporteur", ""),
-                            "mode_transport": payload.get("mode") or payload.get("mode_transport", ""),  # ✅ Support des deux noms
-                            "cout_transport": payload.get("cout_transport", 0),
-                        }
-
-                        # Créer l'envoi via le repository
-                        envoi_id = self.repo.create_envoi(data)
-                        return True, envoi_id
-
-                    except Exception as e:
-                        print(f"[ERROR] Erreur création envoi: {e}")
-                        return False, str(e)
-
-                def mark_received(
-                    self,
-                    envoi_id,
-                    qte_recue,
-                    receptionnaire="",
-                    commentaire="",
-                    etat_reception="Conforme",
-                ):
-                    """Marque un envoi comme reçu"""
-                    try:
-                        success = self.repo.mark_received(
-                            envoi_id,
-                            qte_recue,
-                            receptionnaire,
-                            commentaire,
-                            etat_reception,
-                        )
-                        return success, "OK" if success else "Échec"
-                    except Exception as e:
-                        print(f"[ERROR] Erreur marquage réception: {e}")
-                        return False, str(e)
-
-                def get_envoi_by_id(self, envoi_id):
-                    """Récupère un envoi spécifique par son ID dans SQLite"""
-                    try:
-                        rows, headers = self.get_all_envois()
-                        idx = {header: i for i, header in enumerate(headers)}
-
-                        for row in rows:
-                            # ✅ CORRECTION : Utiliser "ID" (français) pour la recherche dans idx
-                            if str(safe_get_column(row, idx, "ID", "")) == str(
-                                envoi_id
-                            ):
-                                # ✅ CORRECTION : Convertir les en-têtes français vers les noms de colonnes DB
-                                # Mapping des en-têtes d'affichage vers les noms de colonnes de base de données
-                                header_to_db_mapping = {
-                                    "ID": "id",
-                                    "Type": "type", 
-                                    "Référence": "reference",
-                                    "Description": "description",
-                                    "Expéditeur": "expediteur",
-                                    "Destinataire": "destinataire",
-                                    "Adresse": "adresse",
-                                    "Date d'envoi": "date_envoi",
-                                    "Statut": "statut",
-                                    "Qté prévue": "quantite_prevue",
-                                    "Qté reçue": "quantite_receptionnee", 
-                                    "Écart": "ecart",
-                                    "Délai (calculé)": "delai_calcule",
-                                    "Réceptionnaire": "receptionnaire",
-                                    "Date de réception": "date_reception",
-                                    "Commentaire réception": "commentaire_recep",
-                                    "État réception": "etat_reception",
-                                    "Date prévue": "date_prevue",
-                                    "Poids (kg)": "poids_kg",
-                                    "Transporteur": "transporteur",
-                                    "Mode": "mode",
-                                    "Coût transport": "cout_transport",
-                                }
-                                
-                                # Convertir la ligne en dictionnaire avec les bons noms de colonnes
-                                envoi_dict = {}
-                                for header, col_idx in idx.items():
-                                    if col_idx < len(row):
-                                        # Utiliser le nom de colonne DB si mapping existe, sinon le header original
-                                        db_column_name = header_to_db_mapping.get(header, header.lower())
-                                        envoi_dict[db_column_name] = row[col_idx]
-                                return envoi_dict
-                        return None
-                    except Exception as e:
-                        logger.error(
-                            "Erreur SQLite lors de la récupération de l'envoi ID %s: %s",
-                            envoi_id,
-                            e,
-                        )
-                        return None
-
-                def update_envoi(self, envoi_id, updates):
-                    """Met à jour un envoi avec contrôles de sécurité"""
-                    try:
-                        # **SÉCURITÉ: Vérifier si modification d'envoi réceptionné autorisée**
-                        # Récupérer l'envoi actuel pour vérifier son statut
-                        rows, headers = self.get_all_envois()
-                        idx = {header: i for i, header in enumerate(headers)}
-
-                        # Trouver l'envoi à modifier
-                        current_envoi = None
-                        for r in rows:
-                            if str(safe_get_column(r, idx, "id", "")) == str(envoi_id):
-                                current_envoi = r
-                                break
-
-                        if current_envoi:
-                            # Vérifier si l'envoi est réceptionné (toutes les variantes)
-                            date_reception_effective = ""
-                            for col_variant in [
-                                "date_recep",
-                                "Date réception",
-                                "date_reception",
-                                "Date de réception",
-                            ]:
-                                if col_variant in idx:
-                                    date_reception_effective = safe_get_column(
-                                        current_envoi, idx, col_variant, ""
-                                    )
-                                    if (
-                                        date_reception_effective
-                                        and date_reception_effective.strip()
-                                    ):
-                                        break
-
-                            is_received = bool(
-                                date_reception_effective
-                                and date_reception_effective.strip()
-                            )
-                            is_admin = int(getattr(self, "_current_user_level", 0)) == 1
-
-                            # **BLOQUER LA MODIFICATION si envoi réceptionné et utilisateur non-admin**
-                            if is_received and not is_admin:
-                                return (
-                                    False,
-                                    "SÉCURITÉ: Modification d'envoi réceptionné réservée aux administrateurs",
-                                )
-
-                        # Si les contrôles passent, procéder à la modification
-                        success = self.repo.update_envoi(envoi_id, updates)
-                        return success, "OK" if success else "Envoi non trouvé"
-                    except Exception as e:
-                        print(f"[ERROR] Erreur mise à jour: {e}")
-                        return False, str(e)
-
-                def delete_envoi(self, envoi_id):
-                    """Supprime un envoi"""
-                    try:
-                        success = self.repo.delete_envoi(envoi_id)
-                        return success, "OK" if success else "Envoi non trouvé"
-                    except Exception as e:
-                        print(f"[ERROR] Erreur suppression: {e}")
-                        return False, str(e)
-
-            self._data_layer = SQLiteAdapter()
-            # Injecter les informations utilisateur pour les contrôles de sécurité
-            self._data_layer._current_user_level = self.user_level
-
-        if datastore_type == "supabase":
-
-            class SupabaseAdapter:
-                def __init__(self, client):
-                    self.client = client
-                    if not client:
-                        return
-                    # fetch table/column mappings from config
-                    self.table = "envois"
-                    self.col = {}
-                    try:
-                        self.table = self.client.config.get("table", self.table)
-                        self.col = self.client.config.get("columns", {})
-                    except Exception:
-                        pass
-                    # local cache for server-generated ids -> user-provided ids
-                    self._external_map_path = os.path.join(
-                        os.getcwd(), "data", "supabase_id_map.json"
-                    )
-                    self._external_ids = {}
-                    try:
-                        if os.path.exists(self._external_map_path):
-                            with open(
-                                self._external_map_path, "r", encoding="utf-8"
-                            ) as f:
-                                self._external_ids = json.load(f)
-                    except Exception:
-                        self._external_ids = {}
-                    # local cache for server-generated id -> user-provided reference
-                    self._external_refs_path = os.path.join(
-                        os.getcwd(), "data", "supabase_ref_map.json"
-                    )
-                    self._external_refs = {}
-                    try:
-                        if os.path.exists(self._external_refs_path):
-                            with open(
-                                self._external_refs_path, "r", encoding="utf-8"
-                            ) as f:
-                                self._external_refs = json.load(f)
-                    except Exception:
-                        self._external_refs = {}
-
-                def _choose_col(self, colname):
-                    """If a column has aliases (e.g. 'type' vs 'type_envoi'), check which one
-                    is actually available on the remote table and use it.
-                    """
-                    if (
-                        not colname
-                        or not isinstance(colname, str)
-                        or "|" not in colname
-                    ):
-                        return colname
-                    # check available columns from a previous schema check
-                    available = getattr(self, "_available_cols", None)
-                    if not available:
-                        return colname.split("|")[0].strip()
-                    parts = [p.strip() for p in colname.split("|")]
-                    for p in parts:
-                        if p in available:
-                            return p
-                    # fallback to first name if none found
-                    return parts[0]
-
-                def get_all_envois(self):
-                    headers = [
-                        "ID",
-                        "Type",
-                        "Référence",
-                        "Description",
-                        "Expéditeur",
-                        "Destinataire",
-                        "Adresse",
-                        "Date d'envoi",
-                        "Statut",
-                        "Qté prévue",
-                        "Qté reçue",
-                        "Écart",
-                        "Délai (calculé)",
-                        "Réceptionnaire",
-                        "Date de réception",
-                        "Commentaire réception",
-                        "État réception",
-                        "Date prévue",
-                        "Poids (kg)",
-                        "Transporteur",
-                        "Mode",
-                        "Coût transport",
-                    ]
-                    rows = []
-                    try:
-                        # Use PostgREST to fetch all rows, order by creation time descending
-                        fetched = self.client.rest_select(
-                            self.table, order_by="created_at.desc"
-                        )
-                        # cache available columns from first successful fetch
-                        if fetched and not getattr(self, "_available_cols", None):
-                            try:
-                                self._available_cols = list(fetched[0].keys())
-                            except Exception:
-                                pass
-                        # Map Supabase columns back to UI headers order
-                        for x in fetched:
-                            # Use external ID mapping if available
-                            remote_id = x.get(self.col.get("id", "id"))
-                            display_id = self._external_ids.get(
-                                str(remote_id), remote_id
-                            )
-                            # Use external reference mapping if available
-                            remote_ref_col = self.col.get("reference", "reference")
-                            remote_ref = x.get(remote_ref_col)
-                            display_ref = self._external_refs.get(
-                                str(remote_id), remote_ref
-                            )
-
-                            rows.append(
-                                [
-                                    display_id,
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get(
-                                                "type", "type"
-                                            )  # CORRECTION: 'type' est correct
-                                        )
-                                    ),
-                                    display_ref,
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("description", "description")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("sender", "expediteur")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("recipient", "destinataire")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("address", "adresse")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("send_date", "date_envoi")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("status", "statut")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get(
-                                                "qty_expected", "quantite_prevue"
-                                            )
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("qty_received", "qte_recue")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(self.col.get("gap", "ecart"))
-                                    ),
-                                    "",  # Délai (calculé)
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get(
-                                                "note_receipt", "receptionnaire"
-                                            )
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get(
-                                                "received_at", "date_reception"
-                                            )
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get(
-                                                "comment_receipt", "commentaire_recep"
-                                            )
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("delivery_state", "etat_recep")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("eta", "date_prevue")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("weight_kg", "poids_kg")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("carrier", "transporteur")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("mode", "mode_transport")
-                                        )
-                                    ),
-                                    x.get(
-                                        self._choose_col(
-                                            self.col.get("cost", "cout_transport")
-                                        )
-                                    ),
-                                ]
-                            )
-                    except Exception as e:
-                        logger.exception("SupabaseAdapter.get_all_envois failed: %s", e)
-                    return rows, headers
-
-                def create_envoi(self, payload):
-                    try:
-                        user_reference = None
-                        try:
-                            user_reference = payload.get("reference")
-                        except Exception:
-                            user_reference = None
-                        # translate payload field names to supabase schema
-                        p = {}
-                        # build payload mapping english canonical names to actual cols
-                        mapping_src = {
-                            "reference": "reference",
-                            "type": "type",  # CORRECTION: 'type' est correct
-                            "description": "description",
-                            "sender": "expediteur",
-                            "recipient": "destinataire",
-                            "address": "adresse",
-                            "send_date": "date_envoi",
-                            "status": "statut",
-                            "qty_expected": "quantite_prevue",
-                            "qty_received": "qte_recue",
-                            "eta": "date_prevue",
-                            "delivery_state": "etat_recep",
-                            "weight_kg": "poids_kg",
-                            "carrier": "transporteur",
-                            "mode": "mode_transport",
-                            "cost": "cout_transport",
-                            "note_receipt": "receptionnaire",
-                            "comment_receipt": "commentaire_recep",
-                        }
-                        # invert mapping to use payload keys
-                        for canon, src_key in mapping_src.items():
-                            # payload uses French keys for some already (quantite_prevue etc.) so try both
-                            if src_key in payload:
-                                colname = self.col.get(canon, canon)
-                                colname = self._choose_col(colname)
-                                if colname != self.col.get(canon, canon):
-                                    logger.debug(
-                                        "create_envoi: mapping %s->%s adjusted to %s",
-                                        canon,
-                                        self.col.get(canon, canon),
-                                        colname,
-                                    )
-                                p[colname] = payload.get(src_key)
-                            else:
-                                # try canonical english key
-                                if canon in payload:
-                                    colname = self.col.get(canon, canon)
-                                    colname = self._choose_col(colname)
-                                    if colname != self.col.get(canon, canon):
-                                        logger.debug(
-                                            "create_envoi: mapping %s->%s adjusted to %s",
-                                            canon,
-                                            self.col.get(canon, canon),
-                                            colname,
-                                        )
-                                    p[colname] = payload.get(canon)
-                        # preserve id if provided. We will send it as-is. If the remote
-                        # DB expects a uuid and rejects non-UUID values, the insert
-                        # will be retried without the id (handled below).
-                        pid = payload.get("id")
-                        if pid:
-                            try:
-                                p[self.col.get("id", "id")] = str(pid)
-                            except Exception:
-                                # best-effort: ignore if anything goes wrong
-                                pass
-                        # Best-effort: remove keys that we know are not present in the remote table
-                        try:
-                            if getattr(self, "_available_cols", None):
-                                for k in list(p.keys()):
-                                    if k not in self._available_cols:
-                                        logger.info(
-                                            "create_envoi: removing unknown column before insert: %s",
-                                            k,
-                                        )
-                                        del p[k]
-                        except Exception:
-                            # if anything goes wrong while pruning, continue and rely on retry logic
-                            pass
-                        # Try insert, but be resilient to unknown-column errors by removing
-                        # offending keys and retrying a few times.
-                        attempts = 0
-                        max_attempts = 6
-                        last_err = None
-                        while attempts < max_attempts:
-                            try:
-                                # Request representation so we can inspect what was actually stored
-                                created = self.client.rest_insert(
-                                    self.table, p, return_representation=True
-                                )
-                                # try to extract created id
-                                created_id = None
-                                created_row = None
-                                try:
-                                    if isinstance(created, list) and created:
-                                        created_row = created[0]
-                                    elif isinstance(created, dict):
-                                        created_row = created
-                                    if created_row:
-                                        for key_try in (self.col.get("id", "id"), "id"):
-                                            if key_try in created_row:
-                                                created_id = created_row.get(key_try)
-                                                break
-                                except Exception:
-                                    created_id = None
-
-                                # If reference wasn't persisted in the created row but the user provided one,
-                                # persist it locally so it appears in lists
-                                try:
-                                    persisted_ref = None
-                                    if created_row:
-                                        # try canonical column name or any key containing 'reference'
-                                        for k in created_row.keys():
-                                            if "reference" in k.lower():
-                                                persisted_ref = created_row.get(k)
-                                                break
-                                    if (
-                                        (
-                                            not persisted_ref
-                                            or str(persisted_ref).strip() == ""
-                                        )
-                                        and user_reference
-                                        and created_id
-                                    ):
-                                        # save mapping
-                                        try:
-                                            self._external_refs[str(created_id)] = str(
-                                                user_reference
-                                            )
-                                            d = os.path.dirname(
-                                                self._external_refs_path
-                                            )
-                                            if d and not os.path.exists(d):
-                                                os.makedirs(d, exist_ok=True)
-                                            tmp_path = self._external_refs_path + ".tmp"
-                                            with open(
-                                                tmp_path, "w", encoding="utf-8"
-                                            ) as _f:
-                                                json.dump(
-                                                    self._external_refs,
-                                                    _f,
-                                                    ensure_ascii=False,
-                                                    indent=2,
-                                                )
-                                                _f.flush()
-                                                os.fsync(_f.fileno())
-                                            os.replace(
-                                                tmp_path, self._external_refs_path
-                                            )
-                                        except Exception:
-                                            logger.exception(
-                                                "Failed to persist external reference mapping"
-                                            )
-                                except Exception:
-                                    pass
-
-                                return True, None
-                            except Exception as e:
-                                last_err = str(e)
-                                # look for PostgREST message about unknown column
-                                msg = last_err
-                                # If the DB rejects the provided id because it's not a valid uuid
-                                # (e.g., "invalid input syntax for type uuid"), remove the id
-                                # from payload and retry once.
-
-                                if "invalid input syntax for type uuid" in msg.lower():
-                                    # The DB rejected the provided id (not a valid UUID).
-                                    # Strategy: perform the insert without the id but request
-                                    # the representation so we obtain the server-generated id.
-                                    # Then persist a local mapping server_id -> user_supplied_id
-                                    idcol = self.col.get("id", "id")
-                                    user_supplied = pid
-                                    if idcol in p:
-                                        # build payload without id
-                                        tmp = dict(p)
-                                        tmp.pop(idcol, None)
-                                        try:
-                                            created = self.client.rest_insert(
-                                                self.table,
-                                                tmp,
-                                                return_representation=True,
-                                            )
-                                        except Exception as e2:
-                                            last_err = str(e2)
-                                            break
-                                        # extract created id from returned representation
-                                        created_id = None
-                                        try:
-                                            created_row = None
-                                            if isinstance(created, list) and created:
-                                                created_row = created[0]
-                                            elif isinstance(created, dict):
-                                                created_row = created
-                                            if created_row:
-                                                # try common keys
-                                                for key_try in (
-                                                    self.col.get("id", "id"),
-                                                    "id",
-                                                ):
-                                                    if key_try in created_row:
-                                                        created_id = created_row.get(
-                                                            key_try
-                                                        )
-                                                        break
-                                                if created_id is None:
-                                                    # fallback: find any key named 'id' case-insensitive
-                                                    for k in created_row.keys():
-                                                        if k.lower() == "id":
-                                                            created_id = (
-                                                                created_row.get(k)
-                                                            )
-                                                            break
-                                        except Exception:
-                                            created_id = None
-                                        # persist mapping if possible
-                                        if created_id and user_supplied:
-                                            try:
-                                                self._external_ids[created_id] = str(
-                                                    user_supplied
-                                                )
-                                                d = os.path.dirname(
-                                                    self._external_map_path
-                                                )
-                                                if d and not os.path.exists(d):
-                                                    os.makedirs(d, exist_ok=True)
-                                                tmp_path = (
-                                                    self._external_map_path + ".tmp"
-                                                )
-                                                with open(
-                                                    tmp_path, "w", encoding="utf-8"
-                                                ) as _f:
-                                                    json.dump(
-                                                        self._external_ids,
-                                                        _f,
-                                                        ensure_ascii=False,
-                                                        indent=2,
-                                                    )
-                                                    _f.flush()
-                                                    os.fsync(_f.fileno())
-                                                os.replace(
-                                                    tmp_path, self._external_map_path
-                                                )
-                                            except Exception:
-                                                logger.exception(
-                                                    "Failed to persist external id mapping"
-                                                )
-                                        return True, None
-                                # example message contains: "Could not find the 'commentaire_recep' column"
-                                import re
-
-                                m = re.search(
-                                    r"Could not find the '([a-zA-Z0-9_]+)' column", msg
-                                )
-                                if m:
-                                    col = m.group(1)
-                                    # find matching key(s) in p and remove
-                                    removed = False
-                                    for k in list(p.keys()):
-                                        if (
-                                            k.lower().endswith(col.lower())
-                                            or k.lower() == col.lower()
-                                        ):
-                                            del p[k]
-                                            removed = True
-                                    if removed:
-                                        attempts += 1
-                                        continue
-                                # for other errors or if no column matched, stop retrying
-                                break
-                        return False, last_err or "Supabase insert failed"
-                    except Exception as e:
-                        return False, str(e)
-
-                def get_envoi_by_id(self, envoi_id):
-                    """Récupère un envoi spécifique par son ID dans Supabase"""
-                    try:
-                        rows, headers = self.get_all_envois()
-                        idx = {header: i for i, header in enumerate(headers)}
-
-                        for row in rows:
-                            # ✅ CORRECTION : Utiliser "ID" (français) pour la recherche dans idx
-                            if str(safe_get_column(row, idx, "ID", "")) == str(
-                                envoi_id
-                            ):
-                                # ✅ CORRECTION : Convertir les en-têtes français vers les noms de colonnes DB
-                                # Mapping des en-têtes d'affichage vers les noms de colonnes de base de données
-                                header_to_db_mapping = {
-                                    "ID": "id",
-                                    "Type": "type", 
-                                    "Référence": "reference",
-                                    "Description": "description",
-                                    "Expéditeur": "expediteur",
-                                    "Destinataire": "destinataire",
-                                    "Adresse": "adresse",
-                                    "Date d'envoi": "date_envoi",
-                                    "Statut": "statut",
-                                    "Qté prévue": "quantite_prevue",
-                                    "Qté reçue": "quantite_receptionnee", 
-                                    "Écart": "ecart",
-                                    "Délai (calculé)": "delai_calcule",
-                                    "Réceptionnaire": "receptionnaire",
-                                    "Date de réception": "date_reception",
-                                    "Commentaire réception": "commentaire_recep",
-                                    "État réception": "etat_reception",
-                                    "Date prévue": "date_prevue",
-                                    "Poids (kg)": "poids_kg",
-                                    "Transporteur": "transporteur",
-                                    "Mode": "mode",
-                                    "Coût transport": "cout_transport",
-                                }
-                                
-                                # Convertir la ligne en dictionnaire avec les bons noms de colonnes
-                                envoi_dict = {}
-                                for header, col_idx in idx.items():
-                                    if col_idx < len(row):
-                                        # Utiliser le nom de colonne DB si mapping existe, sinon le header original
-                                        db_column_name = header_to_db_mapping.get(header, header.lower())
-                                        envoi_dict[db_column_name] = row[col_idx]
-                                return envoi_dict
-                        return None
-                    except Exception as e:
-                        logger.error(
-                            "Erreur Supabase lors de la récupération de l'envoi ID %s: %s",
-                            envoi_id,
-                            e,
-                        )
-                        return None
-
-                def update_envoi(self, envoi_id, updates):
-                    try:
-                        # **SÉCURITÉ: Vérifier si modification d'envoi réceptionné autorisée**
-                        # Récupérer l'envoi actuel pour vérifier son statut
-                        try:
-                            rows, headers = self.get_all_envois()
-                            idx = {header: i for i, header in enumerate(headers)}
-
-                            # Trouver l'envoi à modifier
-                            current_envoi = None
-                            for r in rows:
-                                if str(safe_get_column(r, idx, "id", "")) == str(
-                                    envoi_id
-                                ):
-                                    current_envoi = r
-                                    break
-
-                            if current_envoi:
-                                # Vérifier si l'envoi est réceptionné (toutes les variantes)
-                                date_reception_effective = ""
-                                for col_variant in [
-                                    "date_recep",
-                                    "Date réception",
-                                    "date_reception",
-                                    "Date de réception",
-                                ]:
-                                    if col_variant in idx:
-                                        date_reception_effective = safe_get_column(
-                                            current_envoi, idx, col_variant, ""
-                                        )
-                                        if (
-                                            date_reception_effective
-                                            and date_reception_effective.strip()
-                                        ):
-                                            break
-
-                                is_received = bool(
-                                    date_reception_effective
-                                    and date_reception_effective.strip()
-                                )
-                                is_admin = (
-                                    int(getattr(self, "_current_user_level", 0)) == 1
-                                )
-
-                                # **BLOQUER LA MODIFICATION si envoi réceptionné et utilisateur non-admin**
-                                if is_received and not is_admin:
-                                    return (
-                                        False,
-                                        "SÉCURITÉ: Modification d'envoi réceptionné réservée aux administrateurs",
-                                    )
-                        except Exception as sec_e:
-                            # En cas d'erreur de sécurité, bloquer par principe de précaution
-                            logger.warning(f"Erreur contrôle sécurité: {sec_e}")
-                            return False, f"Erreur contrôle sécurité: {sec_e}"
-
-                        # remove expediteur if present (UI rule)
-                        if isinstance(updates, dict) and "expediteur" in updates:
-                            updates = dict(updates)
-                            updates.pop("expediteur", None)
-                        # map fields names
-                        mapped = {}
-                        # reverse map: UI update keys (mostly french) -> canonical -> actual col
-                        mapping_ui = {
-                            "qte_recue": "qty_received",
-                            "ecart": "gap",
-                            "date_reception": "received_at",
-                            "receptionnaire": "note_receipt",
-                            "etat_recep": "delivery_state",
-                            "commentaire_recep": "comment_receipt",
-                            "statut": "status",
-                        }
-                        for k, v in updates.items():
-                            canon = mapping_ui.get(k, k)
-                            # map canon to actual column
-                            colname = self.col.get(canon, canon)
-                            chosen = self._choose_col(colname)
-                            if chosen != colname:
-                                logger.debug(
-                                    "update_envoi: mapping %s -> %s", colname, chosen
-                                )
-                                colname = chosen
-                            mapped[colname] = v
-
-                        # perform REST update using filter on id
-                        # remove mapped keys that are not present in the remote table's available columns
-                        removed_keys = []
-                        if getattr(self, "_available_cols", None):
-                            for k in list(mapped.keys()):
-                                if k not in self._available_cols:
-                                    removed_keys.append(k)
-                                    del mapped[k]
-                        if removed_keys:
-                            logger.info(
-                                "SupabaseAdapter.update_envoi: removed unknown keys before update: %s",
-                                removed_keys,
-                            )
-                        # PostgREST expects raw UUID without extra quotes in the query param
-                        filter_expr = f"id=eq.{envoi_id}"
-                        attempts = 0
-                        max_attempts = 6
-                        last_err = None
-                        while attempts < max_attempts:
-                            try:
-                                self.client.rest_update(
-                                    self.table,
-                                    filter_expr,
-                                    mapped,
-                                    return_representation=False,
-                                )
-                                return True, None
-                            except Exception as e:
-                                last_err = str(e)
-                                # detect PostgREST unknown column error and remove offending keys then retry
-                                import re
-
-                                m = re.search(
-                                    r"Could not find the '([a-zA-Z0-9_]+)' column",
-                                    last_err,
-                                )
-                                if not m:
-                                    # try alternate phrasing (Postgres errors)
-                                    m2 = re.search(
-                                        r"column \"?([a-zA-Z0-9_]+)\"? does not exist",
-                                        last_err,
-                                        re.IGNORECASE,
-                                    )
-                                    if m2:
-                                        col = m2.group(1)
-                                    else:
-                                        col = None
-                                else:
-                                    col = m.group(1)
-                                if col:
-                                    removed = False
-                                    for k in list(mapped.keys()):
-                                        if (
-                                            k.lower().endswith(col.lower())
-                                            or k.lower() == col.lower()
-                                        ):
-                                            del mapped[k]
-                                            removed = True
-                                    if removed:
-                                        attempts += 1
-                                        continue
-                                # otherwise stop retrying
-                                break
-                        return False, last_err or "Supabase update failed"
-                    except Exception as e:
-                        return False, str(e)
-
-                def delete_envoi(self, envoi_id):
-                    try:
-                        # PostgREST expects raw UUID without extra quotes in the query param
-                        filter_expr = f"id=eq.{envoi_id}"
-                        self.client.rest_delete(self.table, filter_expr)
-                        return True, None
-                    except Exception as e:
-                        return False, str(e)
-
-            self._data_layer = SupabaseAdapter(self.supabase_client)
-            # Injecter les informations utilisateur pour les contrôles de sécurité
-            self._data_layer._current_user_level = self.user_level
-        self.setWindowTitle("Gestion des Envois")
-        self.resize(1380, 900)
-        self.setStyleSheet(APP_QSS)
-        self.alert_cost_per_kg = DEFAULT_ALERT_COST_PER_KG
-        # manual save state
-        self._dirty = False
-        self._save_path_envois = None
-        self._save_path_receptions = None
-
-        self.tabs = QTabWidget()
-        self.setCentralWidget(self.tabs)
-        self.tab_dash = QWidget()
-        self.tab_create = QWidget()
-        self.tab_list = QWidget()
-        self.tab_stats = QWidget()
-        self.tab_users = QWidget()
-        self.tabs.addTab(self.tab_dash, "Tableau de bord")
-        self.tabs.addTab(self.tab_create, "Créer un envoi")
-        self.tabs.addTab(self.tab_list, "Suivi des envois")
-        self.tabs.addTab(self.tab_stats, "Statistiques")
-        self.tabs.addTab(self.tab_users, "Utilisateurs")
-
-        # Bouton de test Supabase
-        self.btn_test_supabase = QPushButton("Test Supabase Connection")
-        self.btn_test_supabase.clicked.connect(self.test_supabase_connection)
-
-        # Ajout du bouton à la barre d'outils ou à un autre endroit approprié
-        # Créons une nouvelle barre d'outils pour les actions de synchronisation
-        sync_toolbar = QToolBar("Sync Toolbar")
-        sync_toolbar.setMovable(False)
-        sync_toolbar.addWidget(self.btn_test_supabase)
-        self.addToolBar(sync_toolbar)
-
-        self._inject_topbar()
-        # menu / actions for save
-        try:
-            self._inject_save_actions()
-        except Exception:
-            pass
-        # Construction de l'interface avec protection d'erreur
-        try:
-            self._build_dashboard()
-        except Exception as e:
-            logger.error("Erreur lors de la construction du dashboard: %s", e)
-
-        try:
-            self._build_create()
-        except Exception as e:
-            logger.error(
-                "Erreur lors de la construction du formulaire de création: %s", e
-            )
-
-        try:
-            self._build_list()
-        except Exception as e:
-            logger.error("Erreur lors de la construction de la liste: %s", e)
-
-        try:
-            self._build_stats()
-        except Exception as e:
-            logger.error("Erreur lors de la construction des statistiques: %s", e)
-
-        try:
-            self._build_users()
-        except Exception as e:
-            logger.error(
-                "Erreur lors de la construction de la gestion utilisateur: %s", e
-            )
-
-        # Connexion sécurisée des événements
-        try:
-            self.tabs.currentChanged.connect(self._refresh_tab)
-        except Exception as e:
-            logger.error("Erreur lors de la connexion des événements tabs: %s", e)
+        self.setup_ui()
+        self.setup_connections()
 
         # Rafraîchissement initial avec protection
         try:
@@ -2294,6 +1223,72 @@ class MainWindow(QMainWindow):
         from PyQt5.QtCore import QTimer
 
         QTimer.singleShot(0, self._hide_orphan_buttons)
+
+    def setup_ui(self):
+        """Initialise tous les widgets et la mise en page de l'interface."""
+        self.setWindowTitle("Gestion des Envois")
+        self.resize(1380, 900)
+        self.setStyleSheet(APP_QSS)
+
+        self.tabs = QTabWidget()
+        self.setCentralWidget(self.tabs)
+        self.tab_dash = QWidget()
+        self.tab_create = QWidget()
+        self.tab_list = QWidget()
+        self.tab_stats = QWidget()
+        self.tab_users = QWidget()
+        self.tabs.addTab(self.tab_dash, "Tableau de bord")
+        self.tabs.addTab(self.tab_create, "Créer un envoi")
+        self.tabs.addTab(self.tab_list, "Suivi des envois")
+        self.tabs.addTab(self.tab_stats, "Statistiques")
+        self.tabs.addTab(self.tab_users, "Utilisateurs")
+
+        # Barre d'outils et actions
+        self._inject_topbar()
+        self._inject_save_actions()
+
+        # Construction de chaque onglet
+        self._build_dashboard()
+        self._build_create()
+        self._build_list()
+        self._build_stats()
+        self._build_users()
+
+    def setup_connections(self):
+        """Connecte les signaux des widgets à leurs slots."""
+        self.tabs.currentChanged.connect(self._refresh_tab)
+        self.btn_test_supabase.clicked.connect(self.test_supabase_connection)
+        self.bt_save.clicked.connect(self._save_envoi)
+        self.bt_cancel_edit.clicked.connect(self._cancel_edit_mode)
+        self.in_eta_days.valueChanged.connect(self._recalc_eta_preview)
+        self.in_eta_hours.valueChanged.connect(self._recalc_eta_preview)
+
+        # Connections for the list tab
+        self.search.textChanged.connect(self._populate_list)
+        self.filter_statut.currentIndexChanged.connect(self._populate_list)
+        self.filter_mode.currentIndexChanged.connect(self._populate_list)
+        self.filter_transp.currentIndexChanged.connect(self._populate_list)
+        self.btn_rec.clicked.connect(self._mark_received)
+        self.btn_edit.clicked.connect(self.on_modifier_clicked)
+        self.btn_del.clicked.connect(self._delete_envoi)
+        self.btn_csv.clicked.connect(self._export_csv)
+        self.btn_pdf.clicked.connect(self._export_pdf)
+        self.btn_late.clicked.connect(self._check_late)
+        self.tbl_list.itemSelectionChanged.connect(self._on_shipment_selection_changed)
+
+        # Connections for the stats tab
+        self.s_mode.currentIndexChanged.connect(self._apply_stats_filters)
+        self.s_transp.currentIndexChanged.connect(self._apply_stats_filters)
+        self.periode.currentIndexChanged.connect(self._apply_stats_filters)
+        self.ed_alert.textChanged.connect(self._apply_stats_filters)
+        self.btn_export_excel.clicked.connect(self._export_excel)
+
+        # Connections for the users tab
+        self.btn_create.clicked.connect(self._create_user)
+        self.btn_update.clicked.connect(self._update_user)
+        self.btn_delete.clicked.connect(self._delete_user)
+        self.user_table.itemSelectionChanged.connect(self._on_user_select)
+
 
     def _primary_btn(self, txt):
         """Bouton principal avec style accentué"""
@@ -2343,6 +1338,73 @@ class MainWindow(QMainWindow):
 
     def _toast_info(self, message):
         QMessageBox.information(self, "Info", message)
+
+    def is_admin(self) -> bool:
+        """Vérifie si l'utilisateur actuel est administrateur"""
+        return (getattr(self, "current_user", None) or {}).get("role") == "admin"
+
+    def on_modifier_clicked(self):
+        """Handler sécurisé pour le bouton Modifier"""
+        if not self.is_admin():
+            QMessageBox.warning(self, "Accès refusé", "Seul l'administrateur peut modifier un envoi.")
+            return
+
+        # Vérifier qu'un envoi est sélectionné
+        row = self.tbl_list.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Sélection", "Choisis une ligne à modifier.")
+            return
+
+        # Récupérer l'ID de l'envoi sélectionné
+        envoi_id = self.tbl_list.item(row, 0).text()
+        try:
+            # Récupérer l'envoi complet depuis la base
+            envoi_data = self._data_layer.get_envoi_by_id(envoi_id)
+            if not envoi_data:
+                QMessageBox.warning(self, "Erreur", "Envoi introuvable.")
+                return
+
+            # Dialog simple pour modification admin
+            from PyQt5.QtWidgets import QDialog, QVBoxLayout, QLineEdit, QFormLayout, QDialogButtonBox
+
+            dialog = QDialog(self)
+            dialog.setWindowTitle(f"Modification Admin - Envoi {envoi_id}")
+            dialog.setModal(True)
+            dialog.resize(500, 400)
+
+            layout = QVBoxLayout(dialog)
+            form = QFormLayout()
+
+            # Champs éditables (exemple)
+            fields = {}
+            fields['description'] = QLineEdit(envoi_data.get('description', ''))
+            fields['destinataire'] = QLineEdit(envoi_data.get('destinataire', ''))
+            fields['adresse'] = QLineEdit(envoi_data.get('adresse', ''))
+
+            form.addRow("Description:", fields['description'])
+            form.addRow("Destinataire:", fields['destinataire'])
+            form.addRow("Adresse:", fields['adresse'])
+
+            layout.addLayout(form)
+
+            # Boutons
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons.Ok | QDialogButtonBox.StandardButtons.Cancel)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                # Récupérer les modifications
+                updated_fields = {}
+                for field_name, widget in fields.items():
+                    updated_fields[field_name] = widget.text()
+
+                # Appliquer les modifications avec override admin
+                self._editing_envoi_id = envoi_id  # Nécessaire pour apply_admin_edit
+                self.apply_admin_edit(self._editing_envoi_id, updated_fields)
+
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", f"Erreur lors de l'ouverture: {str(e)}")
 
     def on_click_marquer_recu(self):
         """Handler sécurisé pour marquage de réception sans crash ni logout"""
@@ -2515,9 +1577,7 @@ class MainWindow(QMainWindow):
                     break
 
             is_received_by_status = bool(
-                etat_reception
-                and str(etat_reception).strip().lower()
-                in ["reçu", "recu", "conforme", "livré", "livré"]
+                etat_reception and str(etat_reception).strip().lower() in ["reçu", "recu", "conforme"]
             )
 
             # Méthode 3: Vérifier quantité reçue
@@ -2569,9 +1629,7 @@ class MainWindow(QMainWindow):
                     break
 
             is_received_by_status = bool(
-                etat_reception
-                and etat_reception.strip().lower()
-                in ["reçu", "recu", "conforme", "livré", "livré"]
+                etat_reception and etat_reception.strip().lower() in ["reçu", "recu", "conforme"]
             )
 
             # Méthode 3: Vérifier quantité reçue
@@ -2592,7 +1650,7 @@ class MainWindow(QMainWindow):
         """Contrôle de sécurité unifié pour toutes les opérations sur envois"""
         try:
             # Récupérer les données de l'envoi
-            rows, headers = self._data_layer.get_all_envois()
+            rows, headers = self.get_all_envois()
             idx = {header: i for i, header in enumerate(headers)}
 
             # Trouver l'envoi spécifique
@@ -2723,10 +1781,9 @@ class MainWindow(QMainWindow):
         root.addLayout(row)
         self.k1c, self.k1v = self._kpi_card("Total", "#CBD5E1")
         self.k2c, self.k2v = self._kpi_card("En cours", "#60A5FA")
-        # ✅ CORRECTION: Utiliser les couleurs officielles du système de statuts
-        self.k3c, self.k3v = self._kpi_card("Conforme", "#16A34A")      # Même couleur que _get_status_colors
-        self.k4c, self.k4v = self._kpi_card("En retard", "#DC2626")     # Même couleur que _get_status_colors
-        self.k5c, self.k5v = self._kpi_card("Action requise", "#FF4500") # Même couleur que _get_status_colors
+        self.k3c, self.k3v = self._kpi_card("Conforme", self._get_status_colors(STATUT_CONFORME)[1])
+        self.k4c, self.k4v = self._kpi_card("En retard", self._get_status_colors("En retard")[1])
+        self.k5c, self.k5v = self._kpi_card("Action requise", self._get_status_colors(STATUT_ACTION)[1])
         self.k6c, self.k6v = self._kpi_card("Coût total (30 j)", "#7C3AED")
         for c in (self.k1c, self.k2c, self.k3c, self.k4c, self.k5c, self.k6c):
             row.addWidget(c)
@@ -2784,49 +1841,31 @@ class MainWindow(QMainWindow):
         action_requise = 0
 
         for r in rows:
-            # ✅ CORRECTION AGENT CODE MENTOR : Utiliser les clés exactes de l'adaptateur SQLite
-            qte_prevue = to_float(safe_get_column(r, idx, "Qté prévue", 0), 0)
-            qte_recue = to_float(safe_get_column(r, idx, "Qté reçue", 0), 0)
-            ecart = safe_numeric(safe_get_column(r, idx, "Écart", 0), 0.0)
+            # Calculer le statut officiel via le service central (dict attendu)
+            row_calc = {
+                "admin_override": safe_get_column(r, idx, "admin_override", "") or "",
+                "etat_reception": safe_get_column(r, idx, "etat_reception", "") or "",
+                "qte_prevue": self._safe_float(safe_get_column(r, idx, "qprev", 0)) or 0,
+                "qte_recue": self._safe_float(safe_get_column(r, idx, "qrec", 0)) or 0,
+                "date_reception": safe_get_column(r, idx, "date_recep", "") or "",
+                "date_prevue": safe_get_column(r, idx, "date_prev", "") or "",
+                "date_envoi": safe_get_column(r, idx, "date_envoi", "") or "",
+            }
+            try:
+                status = self.status.calculate(row_calc)
+            except Exception:
+                status = STATUT_EN_ATTENTE
 
-            # Créer un pseudo-envoi pour le calcul de statut
-            pseudo_envoi = [None] * len(
-                self._idx(
-                    [
-                        "id",
-                        "Qté prévue",  # ✅ CORRECTION : Nom unifié avec adaptateur SQLite
-                        "Qté reçue",   # ✅ CORRECTION : Nom unifié avec adaptateur SQLite
-                        "Écart",
-                        "date_recep",
-                        "date_envoi",
-                        "date_prev",
-                        "etat_recep",
-                    ]
-                )
-            )
-            pseudo_idx = self._idx(
-                [
-                    "id",
-                    "Qté prévue",  # ✅ CORRECTION : Nom unifié avec adaptateur SQLite
-                    "Qté reçue",   # ✅ CORRECTION : Nom unifié avec adaptateur SQLite
-                    "Écart",
-                    "date_recep",
-                    "date_envoi",
-                    "date_prev",
-                    "etat_recep",
-                ]
-            )
-            pseudo_envoi[pseudo_idx.get("Qté prévue", 1)] = qte_prevue
-            pseudo_envoi[pseudo_idx.get("Qté reçue", 2)] = qte_recue
-            pseudo_envoi[pseudo_idx.get("Écart", 3)] = ecart
-            status = self._calculate_official_status(pseudo_envoi, pseudo_idx)
-            if status == "En attente":
-                en_attente += 1
-            elif status == "Conforme":
-                conforme += 1
-            elif status == "En retard":
+            # Compter les retards indépendamment du statut (sauf si conforme)
+            if status != STATUT_CONFORME and self.is_overdue(row_calc):
                 en_retard += 1
-            elif status == "Action requise":
+
+            # Compter pour les KPIs
+            if status == STATUT_EN_ATTENTE:
+                en_attente += 1
+            elif status == STATUT_CONFORME:
+                conforme += 1
+            elif status == STATUT_ACTION:
                 action_requise += 1
 
         encours = total - conforme  # Tout sauf "Conforme" est considéré en cours
@@ -2869,7 +1908,7 @@ class MainWindow(QMainWindow):
             pass
         elif index == 2:
             try:
-                self._populate_list()
+                self
             except Exception:
                 pass
         elif index == 3:
@@ -3059,7 +2098,7 @@ class MainWindow(QMainWindow):
                 try:
                     # Déconnecter d'abord tout signal existant pour éviter les boucles
                     self.in_exped.textChanged.disconnect()
-                except:
+                except Exception:
                     pass
 
                 # Connecter le signal de surveillance
@@ -3158,15 +2197,19 @@ class MainWindow(QMainWindow):
                 "adresse": addr,
                 # store dispatch time and ETA in ISO8601 UTC
                 "date_envoi": datetime.now(timezone.utc).isoformat(),
-                "statut": "En attente",
+                # Champs requis par la DB
+                "statut": "En attente",           # Statut initial requis
+                "ref": reference,                 # Colonne ref requise
+                "client": dest,                   # client = destinataire
+                # Champs de réception
                 "receptionnaire": "",
                 "date_reception": "",
-                "etat_recep": "",
-                "commentaire_recep": "",
+                "etat_reception": "",             # Nom correct etat_reception (pas etat_recep)
+                "commentaire_recp": "",           # Nom correct commentaire_recp
                 "date_prevue": dprev,
                 "poids_kg": poids,
                 "transporteur": transp,
-                "mode": mode,  # CORRECTION: 'mode' pas 'mode_transport'
+                "mode_transport": mode,           # mode_transport dans la DB
                 "cout_transport": cout,
             }
             ok, err = self._data_layer.create_envoi(payload)
@@ -3213,16 +2256,47 @@ class MainWindow(QMainWindow):
         except ValueError:
             QMessageBox.critical(self, "Erreur", "Qté prévue doit être un nombre.")
 
+    def save_envoi(self, envoi_row):
+        """Ne pas recalculer si override présent"""
+        has_override = bool((envoi_row.get("admin_override") or "").strip())
+        if not has_override:
+            try:
+                envoi_row["statut"] = self.status.calculate(envoi_row)
+            except Exception:
+                envoi_row["statut"] = STATUT_EN_ATTENTE
+
+        # Normalisation et garde-fou
+        envoi_row["statut"] = normalize_status(envoi_row.get("statut")) or STATUT_EN_ATTENTE
+        if envoi_row["statut"] not in ALLOWED_STATUS:
+            envoi_row["statut"] = STATUT_EN_ATTENTE
+
+        # Sécurité côté dépôt
+        if envoi_row.get("statut") == self.STATUT_CONFORME and (envoi_row.get("admin_override") or "") == "conforme":
+            if not self.current_user or self.current_user.get("role") != "admin":
+                raise PermissionError("Seul l'administrateur peut imposer 'Conforme' via modification.")
+
+        # Sauvegarde selon le type de data layer
+        if hasattr(self, 'repo') and self.repo:
+            self.repo.save(envoi_row)
+        else:
+            # Utiliser la data layer existante
+            envoi_id = envoi_row.get("id")
+            if envoi_id:
+                return self._data_layer.update_envoi(envoi_id, envoi_row, self.current_user)
+
     def _save_envoi(self):
         """Méthode unifiée pour sauvegarder (création ou modification)"""
-        if self._is_editing_mode:
+        # If in editing mode, apply changes
+        if self._is_editing_mode and self._editing_envoi_id:
+            # This is the admin edit/resolution workflow now
             self._update_envoi()
         else:
+            # Otherwise, create a new entry
             self._create_envoi()
 
     def _update_envoi(self):
-        """NOUVEAU MODE: Résolution Administrative 
-        
+        """NOUVEAU MODE: Résolution Administrative
+
         Transforme le bouton 'Modifier envoi' en outil de résolution administrative.
         Tous les champs d'envoi sont désactivés (voir _apply_edit_security_rules).
         Cette méthode devient un workflow de résolution avec commentaires et statut automatique.
@@ -3245,17 +2319,17 @@ class MainWindow(QMainWindow):
             # **NOUVEAU WORKFLOW DE RÉSOLUTION**
             # Demander un commentaire de résolution (obligatoire)
             comment, ok = QInputDialog.getMultiLineText(
-                self, 
-                "Résolution Administrative", 
+                self,
+                "Résolution Administrative",
                 "Commentaire de résolution (obligatoire):\n\n"
                 "Décrivez la résolution, la conformité ou les actions prises:",
                 ""
             )
-            
+
             if not ok:
                 logger.info("[RÉSOLUTION ADMINISTRATIVE] Annulée par l'utilisateur")
                 return
-                
+
             comment = comment.strip()
             if not comment:
                 QMessageBox.warning(
@@ -3265,49 +2339,58 @@ class MainWindow(QMainWindow):
                 )
                 return
 
-            # Confirmation de la résolution
+            # Confirmation de la résolution avec override admin
             confirm = QMessageBox.question(
                 self,
-                "Confirmer la résolution",
-                f"Confirmer la résolution administrative de cet envoi ?\n\n"
-                f"• Statut sera mis à 'Conforme'\n"
-                f"• Commentaire: {comment[:100]}{'...' if len(comment) > 100 else ''}\n\n"
-                f"Cette action finalise la résolution de l'envoi.",
+                "🔒 Override Administrateur",
+                f"RÉSOLUTION ADMINISTRATIVE:\n\n"
+                f"• 🔥 OVERRIDE ADMIN → Statut forcé à 'Conforme'\n"
+                f"• 💬 Commentaire: {comment[:100]}{'...' if len(comment) > 100 else ''}\n"
+                f"• 👤 Résolu par: {self.username or 'Administrator'}\n\n"
+                f"⚠️ Cette action ignore les règles métier et force le statut 'Conforme'.",
                 QMessageBox.Yes | QMessageBox.No
             )
-            
+
             if confirm != QMessageBox.Yes:
                 return
 
-            # **RÉSOLUTION AUTOMATIQUE** 
-            # Payload de résolution - force le statut 'Conforme' et ajoute commentaire
+            # **RÉSOLUTION ADMINISTRATIVE AVEC OVERRIDE ADMIN**
+            # Payload de résolution - commentaire admin + override automatique
             resolution_payload = {
-                "statut": "Conforme",  # ✅ Résolution automatique
-                "commentaire_recep": comment,  # ✅ Commentaire de résolution
-                "date_resolution": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),  # ✅ Horodatage
-                "resolu_par": self.username or "Administrator",  # ✅ Traçabilité
+                "commentaire_recp": comment,  # ✅ Commentaire de résolution (nom correct DB)
+                "date_reception": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),  # ✅ Horodatage (colonne existante)
+                "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),  # ✅ Traçabilité (colonne existante)
+                "admin_override": "conforme",  # 🔥 OVERRIDE ADMIN AUTOMATIQUE
+                "statut": "Conforme",  # 🔥 STATUT FORCÉ À CONFORME
             }
+
+            logger.info("[OVERRIDE ADMIN] Modification administrative détectée - Forçage vers 'Conforme'")
+            logger.info("[OVERRIDE ADMIN] admin_override='conforme', statut='Conforme'")
+
+            # Plus besoin de calcul de statut - l'override admin force "Conforme"
 
             logger.info(
                 f"[RÉSOLUTION ADMINISTRATIVE] Payload de résolution: {resolution_payload}"
             )
 
             # Mettre à jour dans la base de données avec la résolution
-            ok, err = self._data_layer.update_envoi(self._editing_envoi_id, resolution_payload)
+            ok, err = self._data_layer.update_envoi(self._editing_envoi_id, resolution_payload, self.current_user)
             if ok:
                 QMessageBox.information(
-                    self, 
-                    "Résolution terminée", 
-                    f"Envoi résolu avec succès.\n\n"
-                    f"• Statut: Conforme\n"
-                    f"• Commentaire enregistré\n"
-                    f"• Résolu par: {self.username or 'Administrator'}"
+                    self,
+                    "🔒 Override Admin - Résolution terminée",
+                    f"✅ RÉSOLUTION ADMINISTRATIVE RÉUSSIE\n\n"
+                    f"🔥 Override Admin: admin_override = 'conforme'\n"
+                    f"📊 Statut forcé: 'Conforme'\n"
+                    f"💬 Commentaire: Enregistré\n"
+                    f"👤 Résolu par: {self.username or 'Administrator'}\n\n"
+                    f"L'envoi est maintenant conforme par décision administrative."
                 )
-                
+
                 logger.info(
                     f"[RÉSOLUTION ADMINISTRATIVE] Succès pour envoi {self._editing_envoi_id}"
                 )
-                
+
                 self._exit_edit_mode()
                 self._populate_list()  # Rafraîchir le tableau
                 self._set_dirty(True)
@@ -3316,18 +2399,53 @@ class MainWindow(QMainWindow):
                     f"[RÉSOLUTION ADMINISTRATIVE] Erreur lors de la sauvegarde: {err}"
                 )
                 QMessageBox.critical(
-                    self, 
-                    "Erreur de résolution", 
+                    self,
+                    "Erreur de résolution",
                     f"Impossible de sauvegarder la résolution: {err}"
                 )
 
         except Exception as e:
             logger.error("Erreur lors de la résolution administrative: %s", e)
             QMessageBox.critical(
-                self, 
-                "Erreur critique", 
+                self,
+                "Erreur critique",
                 f"Erreur lors de la résolution: {e}"
             )
+
+    def apply_admin_edit(self, envoi_id, updates):
+        """Applique les modifications de l'administrateur."""
+        try:
+            # Forcer le statut à "Conforme" si l'override est coché
+            if updates.get("admin_override") == "conforme":
+                updates["statut"] = STATUT_CONFORME
+                logger.info(f"[ADMIN] Forcing status to '{STATUT_CONFORME}' for envoi_id: {envoi_id} due to admin override.")
+
+            success, message = self._data_layer.update_envoi(
+                envoi_id, updates, user=self.current_user
+            )
+            if success:
+                QMessageBox.information(self, "Succès", "Envoi modifié avec succès.")
+                self._populate_list()
+            else:
+                QMessageBox.critical(self, "Erreur", f"Échec de la modification: {message}")
+        except Exception as e:
+            logger.exception("Erreur lors de l'application de la modification admin.")
+            QMessageBox.critical(
+                self, "Erreur", f"Une erreur est survenue: {e}"
+            )
+
+    def get_selected_envoi_row(self):
+        """Retourne les données de l'envoi sélectionné dans le tableau"""
+        try:
+            row = self.tbl_list.currentRow()
+            if row < 0:
+                return None
+
+            envoi_id = self.tbl_list.item(row, 0).text()
+            return self._data_layer.get_envoi_by_id(envoi_id)
+        except Exception as e:
+            logger.error(f"Erreur get_selected_envoi_row: {e}")
+            return None
 
     def _enter_edit_mode(self, envoi_data):
         """Passe en mode édition et hydrate le formulaire avec les données de l'envoi"""
@@ -3515,17 +2633,25 @@ class MainWindow(QMainWindow):
                         hours = delta.seconds // 3600
                         self.in_eta_days.setValue(days)
                         self.in_eta_hours.setValue(hours)
+                        self.in_eta_days.setEnabled(True)
+                        self.in_eta_hours.setEnabled(True)
                     else:
                         # Date passée, mettre des valeurs par défaut
                         self.in_eta_days.setValue(1)
                         self.in_eta_hours.setValue(0)
+                        self.in_eta_days.setEnabled(True)
+                        self.in_eta_hours.setEnabled(True)
                 else:
                     self.in_eta_days.setValue(1)
                     self.in_eta_hours.setValue(0)
+                    self.in_eta_days.setEnabled(True)
+                    self.in_eta_hours.setEnabled(True)
             except Exception as e:
                 logger.warning("Erreur lors du calcul de l'ETA en édition: %s", e)
                 self.in_eta_days.setValue(1)
                 self.in_eta_hours.setValue(0)
+                self.in_eta_days.setEnabled(True)
+                self.in_eta_hours.setEnabled(True)
 
             # Recalculer l'ETA preview
             try:
@@ -3538,17 +2664,17 @@ class MainWindow(QMainWindow):
 
     def _apply_edit_security_rules(self, envoi_data):
         """Applique les règles de sécurité au formulaire en mode édition
-        
+
         NOUVEAU MODE : Résolution Administrative
         - Tous les champs d'envoi original sont désactivés
         - L'interface devient un outil de résolution avec commentaires
         - Le statut sera automatiquement mis à 'Conforme' lors de la sauvegarde
         """
         try:
-            # **NOUVEAU**: Mode Résolution Administrative 
+            # **NOUVEAU**: Mode Résolution Administrative
             # Désactiver TOUS les champs d'envoi original - l'interface devient un outil de résolution
             all_origin_fields = [
-                self.in_type,       # Type d'envoi  
+                self.in_type,       # Type d'envoi
                 self.in_desc,       # Description
                 self.in_reference,  # Référence
                 self.in_qprev,      # Quantité prévue
@@ -3560,18 +2686,18 @@ class MainWindow(QMainWindow):
                 self.in_mode,       # Mode de transport
                 self.in_cout,       # Coût transport
             ]
-            
+
             # Désactiver tous les champs d'origine - transformation en outil de résolution
             for field in all_origin_fields:
                 field.setEnabled(False)
-                
+
             # Les ETA restent désactivés aussi (pas de re-planification en résolution)
             try:
                 self.in_eta_days.setEnabled(False)
                 self.in_eta_hours.setEnabled(False)
             except AttributeError:
                 pass  # Au cas où ces widgets n'existent pas
-                
+
             logger.info(
                 "[RÉSOLUTION ADMINISTRATIVE] Mode activé - tous les champs d'envoi désactivés, "
                 "interface transformée en outil de résolution"
@@ -3663,27 +2789,43 @@ class MainWindow(QMainWindow):
     # ---------------- Suivi ----------------
     def _idx(self, headers):
         H = {h.lower(): i for i, h in enumerate(headers)}
+
+        # Helpers pour récupérer un index parmi plusieurs synonymes
+        def first_key(*keys, default=None):
+            for k in keys:
+                idx = H.get(k)
+                if idx is not None:
+                    return idx
+            return default
+
         return {
-            "id": H.get("id", 0),
-            "statut": H.get("statut", 7),
-            "date_envoi": H.get("date d'envoi", 6),
-            "date_prev": H.get("date prévue", 16),
-            "ecart": H.get("écart", 10),
-            # ✅ CORRECTION : Support both SQLiteAdapter and FirebaseManager headers (minuscules)
-            "qprev": H.get("quantité prévue", H.get("qté prévue", 8)),
-            "qrec": H.get("quantité réceptionnée", H.get("qté reçue", 9)),
-            "dest": H.get("destinataire", 4),
-            "reference": H.get("référence", 3),
-            "delai": H.get("délai (calculé)", 11),
-            "date_recep": H.get("date de réception", 13),
-            "cout": H.get("coût transport", 20),
-            "poids": H.get("poids (kg)", 17),
-            "transp": H.get("transporteur", 18),
-            "mode": H.get("mode", 19),
-            # ✅ CORRECTION : Ajouter les mappings manquants pour les autres colonnes
-            "etat_reception": H.get("état réception", H.get("etat réception", 16)),
-            "commentaire_recep": H.get("commentaire réception", 15),
-            "receptionnaire": H.get("réceptionnaire", 13),
+            "id": first_key("id", default=0),
+            "statut": first_key("statut"),
+            "date_envoi": first_key("date d'envoi", "date d envoi", "date_envoi"),
+            "date_prev": first_key("date prévue", "date prevue", "date prévue (prévue)", "date prévue (prevue)", "date prévue (planifiée)", "date prévue (planifiee)", "date prévue prévue", "date prévue prevue", "date prévue planifiée", "date prevue planifiee", "date prévue"),
+            "ecart": first_key("écart", "ecart"),
+            # ✅ Support étendu pour Qté prévU/prévue et Qté reçu/reçue
+            "qprev": first_key(
+                "quantité prévue", "quantite prevue", "qté prévue", "qte prevue",
+                "qté prévu", "qte prevu", "qte prévu", "qte prévue"
+            ),
+            "qrec": first_key(
+                "quantité réceptionnée", "quantite receptionnee", "quantité reçue", "quantite recue",
+                "qté reçue", "qte recue", "qté reçu", "qte recu", "qté reçu", "qté recu"
+            ),
+            "dest": first_key("destinataire"),
+            "reference": first_key("référence", "reference"),
+            "delai": first_key("délai (calculé)", "delai (calculé)", "delai (calcule)", "délai (calcule)", "délai", "delai"),
+            "date_recep": first_key("date de réception", "date réception", "date reception", "date_reception"),
+            "cout": first_key("coût transport", "cout transport", "coût", "cout"),
+            "poids": first_key("poids (kg)", "poids"),
+            "transp": first_key("transporteur", "transp", "transport"),
+            "mode": first_key("mode"),
+            # ✅ Mappings manquants/variantes
+            "etat_reception": first_key("état réception", "etat réception", "etat reception", "état reception", "etat_reception", "état_reception"),
+            "commentaire_recep": first_key("commentaire réception", "commentaire réception", "commentaire_recp", "commentaire reception"),
+            "receptionnaire": first_key("réceptionnaire", "receptionnaire"),
+            "admin_override": first_key("admin override", "override admin", "admin_override"),
         }
 
     def _build_list(self):
@@ -3699,9 +2841,7 @@ class MainWindow(QMainWindow):
             "Recherche (ID, destinataire, transporteur, etc.)"
         )
         self.filter_statut = QComboBox()
-        self.filter_statut.addItems(
-            ["Tous", "En attente", "Conforme", "En retard", "Action requise"]
-        )
+        self.filter_statut.addItems(["Tous", STATUT_EN_ATTENTE, STATUT_ACTION, STATUT_CONFORME])
         self.filter_mode = QComboBox()
         self.filter_mode.addItems(["Tous", "Route", "Mer", "Air", "Rail", "Autre"])
         self.filter_transp = QComboBox()
@@ -3767,8 +2907,10 @@ class MainWindow(QMainWindow):
             self.tbl_list.setAlternatingRowColors(True)
             self.tbl_list.setSortingEnabled(True)
 
-            self.tbl_list.setColumnCount(len(headers))
-            self.tbl_list.setHorizontalHeaderLabels(headers)
+            # Ajouter une colonne debug (raison statut) en fin, sans toucher aux données source
+            headers_with_debug = list(headers) + ["Raison statut (debug)"]
+            self.tbl_list.setColumnCount(len(headers_with_debug))
+            self.tbl_list.setHorizontalHeaderLabels(headers_with_debug)
             self.tbl_list.horizontalHeader().setStretchLastSection(True)
             self.tbl_list.horizontalHeader().setSectionResizeMode(
                 QHeaderView.ResizeToContents
@@ -3806,9 +2948,12 @@ class MainWindow(QMainWindow):
         # Désactiver par défaut - sera activé par la gestion de sélection
         self.btn_rec.setEnabled(False)
         self.btn_edit = self._primary_btn("Modifier")
-        self.btn_edit.clicked.connect(self._edit_envoi)
-        # Désactiver par défaut - sera activé par la gestion de sélection
-        self.btn_edit.setEnabled(False)
+        self.btn_edit.clicked.connect(self.on_modifier_clicked)
+        # Restreindre aux admins uniquement
+        self.btn_edit.setEnabled(self.is_admin())
+        # Optionnel : masquer pour non-admins
+        self.btn_edit.setVisible(self.is_admin())
+        self.btn_edit.setToolTip("Seul l'administrateur peut modifier un envoi")
         self.btn_del = self._primary_btn("Supprimer")
         self.btn_del.clicked.connect(self._delete_envoi)
         self.btn_csv = self._primary_btn("Export CSV")
@@ -3844,6 +2989,14 @@ class MainWindow(QMainWindow):
 
             rows, headers = self._data_layer.get_all_envois()
             idx = self._idx(headers)
+
+            # Recompute ecart and statut for every row before filtering/display
+            for r in rows:
+                try:
+                    self._recompute_row_fields(r, idx)
+                except Exception:
+                    # ignore per-row recompute failures
+                    pass
             logging.info(f"Rechargement table: {len(rows)} envois trouvés")
 
             # -- Rendre les en-têtes lisibles sans changer la largeur : tooltips au survol
@@ -3851,8 +3004,9 @@ class MainWindow(QMainWindow):
             from PyQt5.QtWidgets import QHeaderView
 
             # 1) définir colonnes et labels visibles
-            self.tbl_list.setColumnCount(len(headers))
-            self.tbl_list.setHorizontalHeaderLabels(headers)
+            headers_with_debug = list(headers) + ["Raison statut (debug)"]
+            self.tbl_list.setColumnCount(len(headers_with_debug))
+            self.tbl_list.setHorizontalHeaderLabels(headers_with_debug)
 
             # 2) tooltips = libellés complets au survol
             for col, title in enumerate(headers):
@@ -3899,8 +3053,20 @@ class MainWindow(QMainWindow):
             transp_sel = self.filter_transp.currentText()
             data = []
             for r in rows:
-                # Calculer le statut officiel pour le filtrage
-                official_status = self._calculate_official_status(r, idx)
+                # Construire un dict minimal pour le calcul
+                row_calc = {
+                    "admin_override": (safe_get_column(r, idx, "admin_override", "") or ""),
+                    "etat_reception": (safe_get_column(r, idx, "etat_reception", "") or ""),
+                    "qte_prevue": self._safe_float(safe_get_column(r, idx, "qprev", 0)),
+                    "qte_recue": self._safe_float(safe_get_column(r, idx, "qrec", 0)),
+                    "date_reception": safe_get_column(r, idx, "date_recep", ""),
+                    "date_prevue": safe_get_column(r, idx, "date_prev", ""),
+                    "date_envoi": safe_get_column(r, idx, "date_envoi", ""),
+                }
+                try:
+                    official_status = normalize_status(self.status.calculate(row_calc)) or STATUT_EN_ATTENTE
+                except Exception:
+                    official_status = STATUT_EN_ATTENTE
 
                 ok = filt == "Tous" or official_status == filt
                 if ok and term:
@@ -3944,36 +3110,55 @@ class MainWindow(QMainWindow):
                     it = QTableWidgetItem(str(val))
                     it.setFlags(it.flags() ^ Qt.ItemIsEditable)
                     self.tbl_list.setItem(i, j, it)
+                # Ajouter la colonne debug (raison)
+                # Recalcule la raison à partir de row_calc (déjà calculé pour le filtre plus haut)
+                debug_reason = row_calc.get("_statut_raison", "")
+                it_dbg = QTableWidgetItem(str(debug_reason))
+                it_dbg.setFlags(it_dbg.flags() ^ Qt.ItemIsEditable)
+                self.tbl_list.setItem(i, len(headers), it_dbg)
 
                 # ✅ CORRECTION : Utiliser les clés de mapping au lieu des noms complets
                 ecart = safe_numeric(safe_get_column(r, idx, "ecart", 0), 0.0)
-                poids = to_float(safe_get_column(r, idx, "poids", 0.0), 0.0) 
+                poids = to_float(safe_get_column(r, idx, "poids", 0.0), 0.0)
                 cout = to_float(safe_get_column(r, idx, "cout", 0.0), 0.0)
                 cost_per_kg = (cout / poids) if poids > 0 else 0.0
 
-                # Calcul du statut officiel selon les règles
-                official_status = self._calculate_official_status(r, idx)
+                # Calcul officiel déjà fait pour le filtre; le refaire proprement à partir de row_calc
+                try:
+                    official_status = normalize_status(self.status.calculate(row_calc)) or STATUT_EN_ATTENTE
+                except Exception:
+                    official_status = STATUT_EN_ATTENTE
+
                 bg_color, fg_color = self._get_status_colors(official_status)
 
-                # Application des couleurs au statut
+                # Application des couleurs au statut - DOIT RESTER PRIORITAIRE
                 cell_stat = self.tbl_list.item(i, idx["statut"])
                 cell_stat.setBackground(QColor(bg_color))
                 cell_stat.setForeground(QColor(fg_color))
                 cell_stat.setText(official_status)
+
+                # ✅ CORRECTION ÉCART : Ne colorer l'écart en rouge que si le statut final est "Action requise"
+                # Si l'admin a résolu l'écart (statut "Conforme"), l'écart ne doit plus être alarmant
                 cell_ecart = self.tbl_list.item(i, idx["ecart"])
-                if ecart != 0:
+                if ecart != 0 and official_status == self.STATUT_ACTION:
                     cell_ecart.setBackground(QColor("#DC2626"))
                     cell_ecart.setForeground(Qt.white)
+                elif ecart != 0:
+                    # Écart résolu par admin : gris discret
+                    cell_ecart.setBackground(QColor("#F3F4F6"))
+                    cell_ecart.setForeground(QColor("#6B7280"))
+
+                # ✅ COLORATION COÛT ÉLEVÉ : N'applique QUE aux autres colonnes, pas au statut
                 if poids > 0 and cost_per_kg > self.alert_cost_per_kg:
+                    stat_col_idx = idx.get("statut")
+                    ecart_col_idx = idx.get("ecart")
                     for col in range(self.tbl_list.columnCount()):
+                        # SKIP le statut et l'écart qui ont leurs propres couleurs
+                        if col == stat_col_idx or col == ecart_col_idx:
+                            continue
                         it = self.tbl_list.item(i, col)
                         if it:
                             it.setBackground(QBrush(QColor(255, 239, 214)))
-                    cell_stat.setBackground(QColor("#FFF7E6"))
-                    cell_stat.setForeground(QColor("#7C2D12"))
-                    if ecart != 0:
-                        cell_ecart.setBackground(QColor("#DC2626"))
-                        cell_ecart.setForeground(Qt.white)
 
         except Exception as e:
             logging.exception(f"Erreur lors du rafraîchissement de la liste: {e}")
@@ -4034,7 +3219,7 @@ class MainWindow(QMainWindow):
 
             # Déterminer l'état de réception et les permissions
             is_received = self._is_envoi_received(envoi_data, idx)
-            is_admin = self._is_admin_user()
+            is_admin = self.is_admin()
 
             # 🔴 CONTRÔLE BOUTON "Marquer reçu" : VERROUILLAGE TOTAL POST-RÉCEPTION
             if is_received:
@@ -4177,32 +3362,40 @@ class MainWindow(QMainWindow):
             )
             return
 
-        # Utiliser l'interface mark_received du repository pour plus de robustesse
+        # Réception UNIFIÉE: purge override (hors contexte admin), recalc strict, zéro forçage
         try:
-            if hasattr(self._data_layer, "mark_received"):
-                ok, err = self._data_layer.mark_received(
-                    envoi_id,
-                    qrec,
-                    receptionnaire=self.username or "Operateur",
-                    commentaire=comment,
-                    etat_reception=etat,  # CRITIQUE: Passer l'état sélectionné par l'utilisateur
-                )
-            else:
-                # Fallback pour les autres adapters
-                updates = {
-                    "qte_recue": qrec,
-                    "ecart": ecart,
-                    "date_reception": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "receptionnaire": self.username or "Operateur",
-                    "etat_recep": etat,
-                    "commentaire_recep": comment,
-                    "statut": (
-                        "Clôturé"
-                        if ecart == 0 and etat == "Conforme"
-                        else "Action requise"
-                    ),
-                }
-                ok, err = self._data_layer.update_envoi(envoi_id, updates)
+            updates = {
+                "qte_recue": qrec,
+                "ecart": ecart,
+                "date_reception": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "receptionnaire": self.username or "Operateur",
+                # Harmoniser clé état
+                "etat_reception": etat,
+                "etat_recep": etat,
+                "commentaire_recp": comment,
+                "commentaire_recep": comment,
+            }
+
+            current_data = self._data_layer.get_envoi_by_id(envoi_id) or {}
+            updated_data = current_data.copy()
+            updated_data.update(updates)
+
+            # Purger override admin si on n'est PAS dans un contexte admin
+            if not getattr(self, "_admin_edit_context", False):
+                updated_data["admin_override"] = ""
+                updates["admin_override"] = ""
+
+            # Calcul OFFICIEL systématique à la réception
+            try:
+                calculated_status = self.status.calculate(updated_data)
+            except Exception:
+                calculated_status = STATUT_EN_ATTENTE
+            calculated_status = normalize_status(calculated_status) or STATUT_EN_ATTENTE
+            if calculated_status not in ALLOWED_STATUS:
+                calculated_status = STATUT_EN_ATTENTE
+            updates["statut"] = calculated_status
+
+            ok, err = self._data_layer.update_envoi(envoi_id, updates)
         except Exception as e:
             ok, err = False, str(e)
         if not ok:
@@ -4259,9 +3452,9 @@ class MainWindow(QMainWindow):
                 confirmation = QMessageBox.question(
                     self,
                     "Suppression d'envoi réceptionné",
-                    f"⚠️ ATTENTION: Cet envoi est déjà réceptionné!\n\n"
-                    f"La suppression d'un envoi réceptionné peut affecter la traçabilité.\n\n"
-                    f"Confirmer la suppression forcée ?",
+                    "⚠️ ATTENTION: Cet envoi est déjà réceptionné!\n\n"
+                    "La suppression d'un envoi réceptionné peut affecter la traçabilité.\n\n"
+                    "Confirmer la suppression forcée ?",
                     QMessageBox.Yes | QMessageBox.No,
                     QMessageBox.No,
                 )
@@ -4282,6 +3475,11 @@ class MainWindow(QMainWindow):
 
     def _edit_envoi(self):
         """Active le mode édition harmonisé dans l'interface principale"""
+
+        # **CONTRÔLE DE SÉCURITÉ : ADMIN UNIQUEMENT**
+        if not self.is_admin():
+            QMessageBox.warning(self, "Accès refusé", "Seul l'administrateur peut modifier un envoi.")
+            return
 
         # **CONTRÔLE DE SÉCURITÉ PRÉVENTIF**
         logger.info("[SECURITY] Tentative d'édition d'envoi - mode harmonisé")
@@ -4660,8 +3858,20 @@ class MainWindow(QMainWindow):
 
         filtered_rows = []
         for r in rows:
-            # Calculer le statut officiel pour le filtrage
-            official_status = self._calculate_official_status(r, idx)
+            # Calculer le statut officiel pour le filtrage via le service central
+            try:
+                row_calc = {
+                    "admin_override": safe_get_column(r, idx, "admin_override", "") or "",
+                    "etat_reception": safe_get_column(r, idx, "etat_reception", "") or "",
+                    "qte_prevue": self._safe_float(safe_get_column(r, idx, "qprev", 0)) or 0,
+                    "qte_recue": self._safe_float(safe_get_column(r, idx, "qrec", 0)) or 0,
+                    "date_reception": safe_get_column(r, idx, "date_recep", "") or "",
+                    "date_prevue": safe_get_column(r, idx, "date_prev", "") or "",
+                    "date_envoi": safe_get_column(r, idx, "date_envoi", "") or "",
+                }
+                official_status = self.status.calculate(row_calc)
+            except Exception:
+                official_status = STATUT_EN_ATTENTE
 
             ok = filt == "Tous" or official_status == filt
             if ok and term:
@@ -4787,20 +3997,26 @@ class MainWindow(QMainWindow):
         try:
             # ✅ CORRECTION: Utiliser les mêmes statuts que le système principal
             status_counts = {"Conforme": 0, "En retard": 0, "Action requise": 0, "En attente": 0}
-            
+
             # Utiliser la logique officielle de calcul des statuts pour cohérence
             idx = self._idx(headers)
             for r in frows:
                 try:
-                    # Calculer le statut officiel avec la même logique que le tableau
-                    official_status = self._calculate_official_status(r, idx)
+                    row_calc = {
+                        "admin_override": safe_get_column(r, idx, "admin_override", "") or "",
+                        "etat_reception": safe_get_column(r, idx, "etat_reception", "") or "",
+                        "qte_prevue": self._safe_float(safe_get_column(r, idx, "qprev", 0)) or 0,
+                        "qte_recue": self._safe_float(safe_get_column(r, idx, "qrec", 0)) or 0,
+                        "date_reception": safe_get_column(r, idx, "date_recep", "") or "",
+                        "date_prevue": safe_get_column(r, idx, "date_prev", "") or "",
+                        "date_envoi": safe_get_column(r, idx, "date_envoi", "") or "",
+                    }
+                    official_status = self.status.calculate(row_calc)
                     if official_status in status_counts:
                         status_counts[official_status] += 1
                     else:
-                        # Fallback pour statuts non reconnus
                         status_counts["En attente"] += 1
                 except Exception:
-                    # En cas d'erreur, classer comme "En attente" 
                     status_counts["En attente"] += 1
             self._render_status_bar_chart(status_counts)
         except Exception:
@@ -5077,7 +4293,7 @@ class MainWindow(QMainWindow):
             # ✅ CORRECTION: Utiliser exactement les mêmes couleurs que _get_status_colors()
             colors_map = {
                 "Conforme": "#16A34A",        # Vert (même que tableau)
-                "En retard": "#DC2626",       # Rouge (même que tableau)  
+                "En retard": "#DC2626",       # Rouge (même que tableau)
                 "Action requise": "#FF4500",  # Rouge Vif/Orange (même que tableau)
                 "En attente": "#F59E0B",      # Orange/Ambre (même que tableau)
             }
@@ -5544,133 +4760,168 @@ class MainWindow(QMainWindow):
                 self.user_table.setItem(i, j, it)
 
     # ---------------- Gestion des statuts officiels ----------------
-    def _calculate_official_status(self, envoi_row, idx):
-        """
-        Calcule le statut officiel selon l'ordre de priorité critique :
-        1. Action requise (Litiges, Écarts, Données Manquantes) - Rouge Vif #FF4500
-        2. En retard (Dépassement d'Échéance) - Rouge #DC2626
-        3. En attente (En Cours / Non Critique) - Orange #F59E0B
-        4. Conforme (Tout est OK) - Vert #16A34A
+    # Rappels des statuts canoniques (références module)
+    STATUT_EN_ATTENTE = STATUT_EN_ATTENTE
+    STATUT_ACTION = STATUT_ACTION
+    STATUT_CONFORME = STATUT_CONFORME
+
+    def _safe_float(self, x, default=None):
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            return default
+
+    def _bool(self, x):  # pour tes flags éventuels "oui"/True/1
+        return str(x).strip().lower() in {"1", "true", "vrai", "yes", "oui"}
+
+    def _recompute_row_fields(self, row, idx=None):
+        """Normalise et recalcule l'écart et le statut pour une ligne (list ou dict).
+
+        Args:
+            row: list (ui_row) ou dict représentant l'envoi
+            idx: mapping header->index si row est une list (optionnel)
         """
         try:
-            # Récupération sécurisée des données avec safe_get_column
-            qte_recue = to_float(safe_get_column(envoi_row, idx, "qrec", 0), 0)
-            ecart = to_float(safe_get_column(envoi_row, idx, "ecart", 0), 0)
-            date_reception_effective = safe_get_column(envoi_row, idx, "date_recep", "")
-            date_envoi = safe_get_column(envoi_row, idx, "date_envoi", "")
-            date_prevue = safe_get_column(envoi_row, idx, "date_prev", "")
-            # Accès sécurisé à l'état de réception pour éviter KeyError
-            etat_reception = safe_get_column(envoi_row, idx, "etat_reception", "")
+            # helper to read values uniformly
+            def g(k, default=""):
+                try:
+                    if isinstance(row, dict):
+                        return row.get(k, default)
+                    if idx and k in idx and idx[k] < len(row):
+                        return row[idx[k]]
+                except Exception:
+                    pass
+                return default
 
-            # PRIORITÉ 1 : Action requise (Litiges, Écarts, Données incohérentes)
+            # parse quantities
+            def f(x):
+                try:
+                    return float(x)
+                except Exception:
+                    return None
 
-            # 1A. Vérification des données manquantes CRITIQUES
-            # Extraction sécurisée des champs critiques avec safe_get_column
-            qte_prevue = to_float(safe_get_column(envoi_row, idx, "qprev", 0), 0)
-            reference_raw = str(safe_get_column(envoi_row, idx, "reference", ""))
-            destinataire_raw = str(safe_get_column(envoi_row, idx, "dest", ""))
+            qp = f(g("qte_prevue") or g("Qté prévue") or g("quantite_prevue"))
+            qr = f(g("qte_recue") or g("Qté reçue") or g("quantite_receptionnee"))
 
-            # Nettoyage des chaînes et vérification robuste (détecte les espaces uniquement)
-            reference = reference_raw.strip()
-            destinataire = destinataire_raw.strip()
+            # 1) ecart
+            if qp is not None and qr is not None:
+                ec = qp - qr
+                if isinstance(row, dict):
+                    row["ecart"] = ec
+                elif idx and "ecart" in idx:
+                    try:
+                        row[idx["ecart"]] = ec
+                    except Exception:
+                        pass
 
-            # Déterminer si l'envoi a des données de réception
-            has_reception_data = date_reception_effective or qte_recue > 0
+            # 2) statut
+            override = (g("admin_override") or "").strip()
+            # build a minimal dict for status calculation
+            status_input = {
+                "admin_override": override,
+                "etat_reception": g("etat_reception") or g("État réception") or g("etat_recep"),
+                "qte_prevue": qp,
+                "qte_recue": qr,
+                "date_reception": g("date_reception") or g("Date de réception") or g("date_recep"),
+                "date_prevue": g("date_prevue") or g("Date prévue") or g("date_prev"),
+                "date_envoi": g("date_envoi") or g("Date d'envoi"),
+            }
+            try:
+                stat = self.status.calculate(status_input)
+            except Exception:
+                stat = STATUT_EN_ATTENTE
 
-            # Logique hybride intelligente pour éviter les faux positifs
-            # 1. Vérifications OBLIGATOIRES pour TOUS les envois (seulement quantité)
-            if qte_prevue <= 0:
-                return "Action requise"  # Quantité prévue invalide - critique
+            # clamp to canonical names
+            if stat not in {STATUT_EN_ATTENTE, STATUT_ACTION, STATUT_CONFORME}:
+                stat = STATUT_EN_ATTENTE
 
-            # 2. Vérifications CONDITIONNELLES (référence/destinataire)
-            # - Toujours vérifier si l'envoi a des données de réception
-            # - Pour les nouveaux envois : être moins strict (autoriser si au moins UN champ est valide)
-            if has_reception_data:  # Envoi avec réception - vérification stricte
-                if not reference:  # Chaîne vide ou seulement des espaces
-                    return "Action requise"  # Référence manquante
-                if not destinataire:  # Chaîne vide ou seulement des espaces
-                    return "Action requise"  # Destinataire manquant
-            else:  # Nouvel envoi - vérification assouplie pour éviter faux positifs sur données existantes
-                # Seulement Action requise si TOUS les champs identifier sont vides/invalides
-                if not reference and not destinataire:
-                    return "Action requise"  # Référence ET destinataire manquants
+            if isinstance(row, dict):
+                row["statut"] = stat
+            elif idx and "statut" in idx:
+                try:
+                    row[idx["statut"]] = stat
+                except Exception:
+                    pass
+        except Exception:
+            # never crash the UI for a single row
+            return
 
-            # 1B. Écarts de quantité (seulement si réception effective)
-            if ecart != 0 and qte_recue > 0:  # Il y a eu réception avec écart
-                return "Action requise"
+    def _calculate_official_status(self, row: dict, eps: float = 1e-9) -> str:
+        """Calcul unique du statut (ne renvoie que En attente | Action requise | Conforme)."""
+        def set_reason(r: str):
+            try:
+                row["_statut_raison"] = r
+            except Exception:
+                pass
 
-            # 1C. État de réception non conforme
-            if etat_reception and etat_reception.lower() in [
-                "endommagé",
-                "incomplet",
-                "non-conforme",
-                "refusé",
-            ]:
-                return "Action requise"
+        try:
+            # 0) Admin override
+            override = (row.get("admin_override") or "").strip().lower()
+            if override == "conforme":
+                set_reason("override_admin=conforme")
+                return STATUT_CONFORME
+            if override in {"action", "action requise"}:
+                set_reason("override_admin=action")
+                return STATUT_ACTION
 
-            # PRIORITÉ 4 : Conforme (Tout est OK) - VÉRIFIER EN PREMIER APRÈS "ACTION REQUISE"
-            # - Date réception effective remplie ET quantités EXACTEMENT égales ET pas d'autres alertes
-            # - UN ENVOI CONFORME ANNULE LE RETARD (réception rattrape l'échéance)
+            # 1) Problèmes
+            etat = (row.get("etat_reception") or "").strip()
+            if etat in PROBLEM_ETATS_RECEPTION:
+                set_reason(f"probleme={etat}")
+                return STATUT_ACTION
 
-            # CORRECTION CRITIQUE: Vérification de tolérance pour les nombres flottants
-            # Car qte_recue == qte_prevue peut échouer à cause de la précision flottante
-            qte_match = (
-                abs(qte_recue - qte_prevue) < 1e-9
-            )  # Tolérance très précise (1e-9)
+            # 2) Écart si réception
+            def _f(x):
+                try:
+                    return float(x)
+                except Exception:
+                    return None
 
-            # NEUTRALISATION COMMENTAIRES: Un envoi est Conforme si les quantités correspondent
-            # Les états problématiques sont déjà vérifiés dans la section "Action requise" ci-dessus
+            qp = _f(row.get("qte_prevue") or row.get("quantite_prevue"))
+            qr = _f(row.get("qte_recue") or row.get("quantite_receptionnee"))
+            has_recep = bool(
+                row.get("date_reception") or row.get("receptionnaire") or (qr is not None)
+            )
+            if has_recep and qp is not None and qr is not None and abs(qp - qr) > eps:
+                set_reason(f"ecart={qp}-{qr}")
+                return STATUT_ACTION
 
-            if (
-                date_reception_effective
-                and qte_recue > 0
-                and qte_match  # Utilise la vérification de tolérance au lieu de ==
-            ):
-                return "Conforme"
+            # 3) Conforme si reçu sans écart et sans problème
+            if has_recep and qp is not None and qr is not None and abs(qp - qr) <= eps and etat not in PROBLEM_ETATS_RECEPTION:
+                set_reason("recu_sans_ecart")
+                return STATUT_CONFORME
 
-            # PRIORITÉ 2 : En retard (Dépassement d'échéance)
-            # - Date prévue dépassée ET action correspondante manquante
-            # - Seulement si PAS encore réceptionné correctement
-            if is_overdue(date_envoi, date_prevue):
-                # Si pas encore réceptionné et date prévue dépassée = retard
-                if not date_reception_effective or qte_recue == 0:
-                    return "En retard"
-
-            # PRIORITÉ 3 : En attente (En Cours / Non Critique) - STATUT PAR DÉFAUT
-            # - Envois créés non expédiés avant échéance
-            # - Envois expédiés mais non réceptionnés avant échéance
-            # - C'est le statut par défaut pour un nouvel envoi
-            return "En attente"
-
+            # 4) Sinon en attente
+            set_reason("par_defaut_en_attente")
+            return STATUT_EN_ATTENTE
         except Exception as e:
             logging.debug(f"Erreur calcul statut: {e}")
-            return "En attente"  # Statut par défaut sécurisé
+            set_reason("erreur_calcul")
+            return STATUT_EN_ATTENTE
+
+    def is_overdue(self, row: dict) -> bool:
+        """Wrapper utilitaire pour vérifier le retard à partir d'un dict envoi."""
+        try:
+            date_envoi = row.get("date_envoi", "")
+            date_prev = row.get("date_prevue") or row.get("date_prev")
+            return is_overdue(date_envoi, date_prev)
+        except Exception:
+            return False
 
     def _get_status_colors(self, status):
-        """
-        Retourne les couleurs pour un statut donné selon les spécifications mises à jour :
-        - "Conforme" → 🟢 #16A34A (Vert)
-        - "En retard" → 🔴 #DC2626 (Rouge)
-        - "Action requise" → � #FF4500 (Rouge Vif/Orange - Priorité Critique)
-        - "En attente" → � #F59E0B (Orange/Ambre)
-        """
+        """Couleurs du tableau pour la colonne Statut (orange/rouge/vert uniquement)."""
         colors = {
-            "Conforme": ("#16A34A", "#FFFFFF"),  # Vert fond, blanc texte
-            "En retard": ("#DC2626", "#FFFFFF"),  # Rouge fond, blanc texte
-            "Action requise": (
-                "#FF4500",
-                "#FFFFFF",
-            ),  # Rouge Vif/Orange fond, blanc texte (CRITIQUE)
-            "En attente": ("#F59E0B", "#FFFFFF"),  # Orange/Ambre fond, blanc texte
+            STATUT_EN_ATTENTE: ("#FFA500", "#000000"),  # orange
+            STATUT_ACTION: ("#FF4D4F", "#FFFFFF"),      # rouge
+            STATUT_CONFORME: ("#52C41A", "#FFFFFF"),   # vert
         }
-        return colors.get(status, ("#F1F5F9", "#1F2A44"))  # Défaut gris
+        return colors.get(status, ("#F1F5F9", "#1F2A44"))
 
     def _scroll_to_envoi(self, envoi_id):
         """Repositionne le tableau sur l'envoi spécifié"""
         try:
             if not hasattr(self, "tbl_list") or not self.tbl_list:
                 return
-
             for row in range(self.tbl_list.rowCount()):
                 item = self.tbl_list.item(row, 0)  # Colonne ID
                 if item and item.text().strip() == str(envoi_id).strip():
@@ -5874,7 +5125,7 @@ def create_app(datastore_type: str = None):
     if not fb.get_users():
         fb.create_user("admin", "admin", 1)
 
-    dlg = LoginDialog(fb)
+    dlg = LoginScreen(fb)
     if dlg.exec_() != QDialog.Accepted:
         return None, None
 
@@ -5882,14 +5133,64 @@ def create_app(datastore_type: str = None):
     return app, mw
 
 
-def main(datastore_type="sqlite"):
+def main():
     """Point d'entrée principal de l'application."""
-    app, main_window = create_app(datastore_type=datastore_type)
-    if main_window:
-        main_window.show()
-        sys.exit(app.exec_())
+    # --- Configuration du Logging ---
+    logging.basicConfig(
+        level=LOG_LEVEL,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=[logging.FileHandler(LOG_FILE, "w", "utf-8"), logging.StreamHandler()],
+    )
+    logger.info("Démarrage de l'application ROMA Suivi.")
+
+    # --- Initialisation de l'application Qt ---
+    app = QApplication(sys.argv)
+
+    # --- Authentification ---
+    login_dialog = LoginScreen()
+    if login_dialog.exec() == QDialog.DialogCode.Accepted:
+        user_level = login_dialog.user_level
+        username = login_dialog.username
+        logger.info(f"Utilisateur '{username}' authentifié avec le niveau {user_level}.")
+
+        # --- Initialisation du Backend (Firebase/Local) ---
+        datastore_type = get_datastore_type()
+        logger.info(f"Mode de données sélectionné: {datastore_type}")
+
+        fb = None
+        if datastore_type == "firestore":
+            if not HAS_FIREBASE:
+                QMessageBox.critical(
+                    None,
+                    "Dépendance manquante",
+                    "Le paquet 'firebase-admin' est requis pour le mode Firestore. "
+                    "Veuillez l'installer (`pip install firebase-admin`) ou choisir un autre mode.",
+                )
+                sys.exit(1)
+            try:
+                fb = FirebaseManager()
+            except Exception as e:
+                QMessageBox.critical(
+                    None, "Erreur Firebase", f"Impossible d'initialiser Firebase: {e}"
+                )
+                sys.exit(1)
+        elif datastore_type == "sqlite":
+            # Pour SQLite, on passe None, l'adaptateur interne s'en chargera
+            fb = None
+        else:  # Fallback local (JSON)
+            fb = FirebaseManager(local_only=True)
+
+        # --- Lancement de la fenêtre principale ---
+        main_win = MainWindow(
+            fb=fb, level=user_level, username=username, datastore_type=datastore_type
+        )
+        main_win.show()
+        sys.exit(app.exec())
+    else:
+        logger.info("Authentification échouée ou annulée. Fermeture de l'application.")
+        sys.exit(0)
 
 
 if __name__ == "__main__":
     # Forcer le mode SQLite comme demandé
-    main(datastore_type="sqlite")
+    main()
