@@ -1,38 +1,140 @@
 {
+
   "version": "2.0.0",
+
   "tasks": [
+
     {
+
       "label": "Créer venv (.venv)",
+
       "type": "shell",
+
       "command": "python -m venv .venv",
+
       "problemMatcher": []
+
     },
+
     {
+
       "label": "Installer dépendances",
+
       "type": "shell",
+
       "command": ".venv\\Scripts\\python -m pip install --upgrade pip; if ($?) { .venv\\Scripts\\pip install -r requirements.txt }",
+
       "problemMatcher": [],
+
       "dependsOn": ["Créer venv (.venv)"],
+
       "options": {
+
         "shell": {
+
           "executable": "powershell.exe",
+
           "args": ["-NoProfile", "-Command"]
+
         }
+
       }
+
     },
+
     {
+
       "label": "ROMA: Lancer (SQLite)",
+
       "type": "shell",
+
       "command": ".venv\\Scripts\\python main_app.py",
+
       "options": { "env": { "ROMA_DATASTORE": "sqlite" } },
+
       "problemMatcher": []
+
+    },
+
+    {
+
+      "label": "ROMA: Lancer (Supabase)",
+
+      "type": "shell",
+
+      "command": ".venv\\Scripts\\python main_app.py",
+
+      "options": { "env": { "ROMA_DATASTORE": "supabase" } },
+
+      "problemMatcher": []
+
     },
     {
-      "label": "ROMA: Lancer (Supabase)",
+      "label": "Migrate Reception",
       "type": "shell",
-      "command": ".venv\\Scripts\\python main_app.py",
-      "options": { "env": { "ROMA_DATASTORE": "supabase" } },
-      "problemMatcher": []
+      "command": ".venv\\Scripts\\python",
+      "args": ["scripts/migrate_reception_fields.py"],
+      "group": "build",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "problemMatcher": [],
+      "detail": "Migrate reception fields in the database schema"
+    },
+    {
+      "label": "Run App",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python",
+      "args": ["-m", "src.main"],
+      "group": "build",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "problemMatcher": [],
+      "detail": "Run the main ROMA Suivi application"
+    },
+    {
+      "label": "Run Tests",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python",
+      "args": ["-m", "pytest", "-q"],
+      "group": "test",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "problemMatcher": [
+        {
+          "pattern": [
+            {
+              "regexp": "^(.*):(\\d+):(\\d+):\\s+(warning|error):\\s+(.*)$",
+              "file": 1,
+              "line": 2,
+              "column": 3,
+              "severity": 4,
+              "message": 5
+            }
+          ]
+        }
+      ],
+      "detail": "Run all tests with pytest in quiet mode"
     }
+
   ]
+
 }
+
