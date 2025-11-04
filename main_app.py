@@ -13268,158 +13268,177 @@ class MainWindow(QMainWindow):
 
     def _mark_received(self):
         """
-        Workflow "Marquer reçu" stabilisé et robuste.
+        Workflow "Marquer reçu" robuste avec gestion complète d'erreurs.
 
         Processus:
         1. Récupère l'envoi sélectionné (id, quantite_prevue)
-        2. Interface utilisateur pour saisie quantite_recue et etat_reception
-        3. Calcule ecart_calcule = quantite_prevue - quantite_recue (arrondi 2 décimales)
-        4. Détermine statut automatique selon règles métier
-        5. Sauvegarde via data layer avec gestion d'erreurs
-        6. Rafraîchit l'interface sans bloquer l'UI
+        2. Interface utilisateur pour saisie quantite_recue, etat_reception, commentaire
+        3. Calcule ecart_calcule = round((quantite_prevue or 0) - (quantite_recue or 0), 2)
+        4. Détermine statut selon règles métier strictes
+        5. Sauvegarde via data layer avec SQL paramétré
+        6. Rafraîchit l'interface en préservant la sélection
         """
         from logging_config import get_app_logger, log_user_action, log_database_operation, log_exception_with_context
 
         logger = get_app_logger()
+        envoi_id = None
+        selected_row = -1
 
         try:
             # === 1. RÉCUPÉRATION ENVOI SÉLECTIONNÉ ===
-            row = self.table.currentRow()
-            if row < 0:
-                QMessageBox.information(self, "Sélection", "Veuillez sélectionner un envoi.")
+            selected_row = self.table.currentRow()
+            if selected_row < 0:
+                QMessageBox.information(self, "Sélection", "Veuillez sélectionner un envoi dans le tableau.")
                 return
 
-            # Récupération ID et quantité prévue
+            # Récupération sécurisée de l'ID et quantité prévue
             try:
-                envoi_id = self.table.item(row, 0).text().strip()
-                if not envoi_id:
-                    raise ValueError("ID envoi vide")
-
+                id_item = self.table.item(selected_row, 0)
+                if not id_item or not id_item.text().strip():
+                    raise ValueError("ID envoi vide ou invalide")
+                
+                envoi_id = id_item.text().strip()
+                
                 # Récupération quantité prévue depuis les données actuelles
                 rows, headers = self._data_layer.get_all_envois()
                 idx = self._idx(headers)
                 quantite_prevue = 0.0
+                envoi_trouve = False
 
                 for r in rows:
-                    if str(r[idx["id"]]).strip() == str(envoi_id).strip():
-                        quantite_prevue = self._safe_float(r[idx["qprev"]], 0.0)
+                    if str(r[idx["id"]]).strip() == envoi_id:
+                        quantite_prevue = float(r[idx["qprev"]]) if r[idx["qprev"]] not in (None, "") else 0.0
+                        envoi_trouve = True
                         break
+                
+                if not envoi_trouve:
+                    raise ValueError(f"Envoi {envoi_id} non trouvé dans les données")
 
-            except Exception as e:
-                QMessageBox.critical(self, "Erreur", f"Impossible de récupérer l'envoi sélectionné: {e}")
-                log_exception_with_context(logger, e, "get_selected_envoi", {"row": row})
+            except (ValueError, IndexError, TypeError) as e:
+                QMessageBox.critical(self, "Erreur de Sélection", 
+                                   f"Impossible de récupérer l'envoi sélectionné : {e}")
+                log_exception_with_context(logger, e, "get_selected_envoi", 
+                                         {"selected_row": selected_row, "envoi_id": envoi_id})
                 return
 
-            # Log action utilisateur
+            # Log début d'action
             log_user_action(logger, "mark_received_start", self.username, envoi_id,
                           f"quantite_prevue={quantite_prevue}")
 
             # === 2. INTERFACE UTILISATEUR POUR SAISIE ===
-            # Saisie quantité reçue
+            # Saisie quantité reçue avec validation
             quantite_recue, ok = QInputDialog.getDouble(
                 self, "Quantité reçue",
-                f"Quantité prévue: {quantite_prevue}\nQuantité reçue :",
-                0.0, 0.0, 999999.0, 2
+                f"Envoi: {envoi_id}\nQuantité prévue: {quantite_prevue}\n\nQuantité reçue :",
+                value=0.0, min=0.0, max=999999.99, decimals=2
             )
             if not ok:
+                logger.info(f"Utilisateur a annulé la saisie pour envoi {envoi_id}")
                 return
 
             # Saisie état de réception
             etat_reception, ok = QInputDialog.getItem(
-                self, "État de réception", "État :",
-                ["Conforme", "Incomplet", "Endommagé"], 0, False
+                self, "État de réception", 
+                "Sélectionnez l'état de la réception :",
+                ["Conforme", "Incomplet", "Endommagé", "En attente"], 
+                0, False
             )
             if not ok:
+                logger.info(f"Utilisateur a annulé la sélection d'état pour envoi {envoi_id}")
                 return
 
             # Saisie commentaire (optionnel)
             commentaire_reception, ok = QInputDialog.getMultiLineText(
-                self, "Commentaire (optionnel)", "Commentaire :", ""
+                self, "Commentaire (optionnel)", 
+                "Ajoutez un commentaire si nécessaire :", 
+                ""
             )
             if not ok:
-                commentaire_reception = ""
+                commentaire_reception = ""  # Optionnel, continuer même si annulé
 
-            # === 3. CALCULS ET VALIDATION ===
+            # === 3. CALCULS ET VALIDATION MÉTIER ===
             try:
-                # Conversions sécurisées
-                quantite_prevue = float(quantite_prevue)
-                quantite_recue = float(quantite_recue)
-
+                # Conversions sécurisées avec gestion des valeurs nulles
+                quantite_prevue = float(quantite_prevue or 0)
+                quantite_recue = float(quantite_recue or 0)
+                
                 # Validation métier
                 if quantite_recue < 0:
-                    QMessageBox.critical(self, "Erreur", "La quantité reçue ne peut pas être négative.")
+                    QMessageBox.critical(self, "Erreur de Validation", 
+                                       "La quantité reçue ne peut pas être négative.")
                     return
 
-                # Calcul écart (arrondi 2 décimales)
-                ecart_calcule = round(quantite_prevue - quantite_recue, 2)
+                # Calcul écart selon spécification exacte
+                ecart_calcule = round((quantite_prevue or 0) - (quantite_recue or 0), 2)
 
-                # Détermination automatique du statut selon règles métier
-                if abs(ecart_calcule) < 1e-9:  # Aucun écart
+                # Détermination automatique du statut selon règles métier strictes
+                if abs(ecart_calcule) < 1e-9:  # Conformité parfaite
                     statut = "Conforme"
-                elif quantite_recue == 0:  # Rien reçu
+                elif (quantite_recue or 0) == 0:  # Rien reçu
                     statut = "En attente"
-                else:  # Écart présent
+                else:  # Écart détecté
                     statut = "Action requise"
 
-            except ValueError as e:
+                logger.info(f"Calculs effectués - Prévue: {quantite_prevue}, Reçue: {quantite_recue}, "
+                          f"Écart: {ecart_calcule}, Statut: {statut}")
+
+            except (ValueError, TypeError) as e:
                 QMessageBox.critical(self, "Erreur de Calcul",
-                                   f"Erreur dans les valeurs numériques: {e}")
+                                   f"Erreur dans les valeurs numériques : {e}")
                 log_exception_with_context(logger, e, "calculation",
                                          {"quantite_prevue": quantite_prevue, "quantite_recue": quantite_recue})
                 return
 
             # Vérification permissions
             if int(self.user_level or 0) == 2:
-                QMessageBox.warning(self, "Permission",
+                QMessageBox.warning(self, "Permission Insuffisante",
                                   "Votre rôle ne permet pas de marquer une réception.")
                 return
 
-            # === 4. SAUVEGARDE VIA DATA LAYER ===
+            # === 4. SAUVEGARDE VIA DATA LAYER ROBUSTE ===
             try:
-                # Préparation payload normalisé
+                # Préparation payload normalisé selon spécifications
                 updates = {
-                    "quantite_recue": quantite_recue,
-                    "etat_reception": etat_reception,
-                    "commentaire_reception": commentaire_reception,
+                    "quantite_recue": float(quantite_recue),
+                    "etat_reception": str(etat_reception).strip(),
+                    "commentaire_reception": str(commentaire_reception).strip(),
+                    "ecart": ecart_calcule,  # Utiliser 'ecart' comme standard
+                    "statut": str(statut),
                     "date_reception": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "receptionnaire": self.username or "Operateur",
-                    "statut": statut
+                    "receptionnaire": self.username or "Operateur"
                 }
 
-                # Gestion mapping colonnes (ecart vs ecart_calcule)
-                if self._column_exists("ecart_calcule"):
-                    updates["ecart_calcule"] = ecart_calcule
-                elif self._column_exists("ecart"):
-                    updates["ecart"] = ecart_calcule
-                else:
-                    # Essayer les deux, data layer filtrera
-                    updates["ecart"] = ecart_calcule
-
-                log_database_operation(logger, "UPDATE", "envois", envoi_id)
+                # Tentative de sauvegarde via data layer
+                logger.info(f"Tentative de mise à jour envoi {envoi_id} avec données : {updates}")
                 success, error_msg = self._data_layer.update_envoi(envoi_id, updates)
 
                 if not success:
-                    log_database_operation(logger, "UPDATE", "envois", envoi_id, False, error_msg)
-                    raise Exception(error_msg or "Erreur inconnue de mise à jour")
+                    error_details = error_msg or "Erreur inconnue lors de la sauvegarde"
+                    raise Exception(f"Échec mise à jour base de données : {error_details}")
 
-                # Log succès
+                # Log succès opération
                 log_database_operation(logger, "UPDATE", "envois", envoi_id, True)
                 log_user_action(logger, "mark_received_success", self.username, envoi_id,
                               f"quantite_recue={quantite_recue}, ecart={ecart_calcule}, statut={statut}")
-
+                
             except Exception as db_error:
+                # Log détaillé de l'erreur
                 log_exception_with_context(logger, db_error, "database_update",
                                          {"envoi_id": envoi_id, "updates": updates})
 
-                # Message d'erreur contextuel
-                if "column" in str(db_error).lower():
-                    error_msg = f"Erreur de base de données : {db_error}. Consultez les logs."
+                # Message d'erreur contextuel pour l'utilisateur
+                if "no such column" in str(db_error).lower():
+                    error_msg = ("Erreur de structure de base de données. "
+                               "Veuillez exécuter la migration des colonnes de réception.")
                 elif "constraint" in str(db_error).lower():
-                    error_msg = f"Contrainte de base violée : {db_error}"
+                    error_msg = f"Contrainte de base de données violée : {db_error}"
+                elif "locked" in str(db_error).lower():
+                    error_msg = "Base de données temporairement verrouillée. Réessayez dans quelques secondes."
                 else:
-                    error_msg = "Erreur technique lors de la réception. Les logs détaillés ont été enregistrés."
+                    error_msg = f"Erreur technique lors de la sauvegarde : {db_error}"
 
-                QMessageBox.critical(self, "Erreur de Sauvegarde", error_msg)
+                QMessageBox.critical(self, "Erreur de Sauvegarde", 
+                                   f"{error_msg}\n\nConsultez les logs pour plus de détails.")
                 return
 
             # === 5. RAFRAÎCHISSEMENT INTERFACE (SANS BLOQUER UI) ===

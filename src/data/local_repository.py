@@ -43,7 +43,7 @@ from datetime import datetime
 
 
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 
 
@@ -80,7 +80,7 @@ class LocalRepository:
 
 
         self._ensure_connection()
-        
+
         # 🔧 Auto-réparation des colonnes de réception au démarrage
         self._degraded_mode = False
         self.ensure_reception_columns()
@@ -193,8 +193,8 @@ class LocalRepository:
     def ensure_reception_columns(self):
         """
         🔧 Auto-réparation: Vérifie et crée les colonnes de réception manquantes.
-        
-        Si une migration échoue, active le mode dégradé qui désactive 
+
+        Si une migration échoue, active le mode dégradé qui désactive
         les fonctionnalités de réception dans l'UI.
         """
         required_columns = [
@@ -202,34 +202,34 @@ class LocalRepository:
             ("etat_reception", "TEXT DEFAULT 'Incomplet'"),
             ("commentaire_reception", "TEXT DEFAULT ''")
         ]
-        
+
         missing_columns = []
-        
+
         try:
             conn = self._get_connection()
             cursor = conn.cursor()
-            
+
             # Vérifier les colonnes existantes
             cursor.execute("PRAGMA table_info(envois)")
             existing_cols = [row[1].lower() for row in cursor.fetchall()]
-            
+
             for col_name, _ in required_columns:
                 if col_name.lower() not in existing_cols:
                     missing_columns.append(col_name)
-            
+
             conn.close()
-            
+
             if missing_columns:
                 import logging
                 logger = logging.getLogger(__name__)
                 logger.warning(f"🔧 Colonnes de réception manquantes détectées: {missing_columns}")
-                
+
                 # Tentative de migration à chaud
                 self._attempt_hot_migration()
             else:
                 # Toutes les colonnes sont présentes
                 print(f"[OK] Colonnes de réception vérifiées: {[col for col, _ in required_columns]}")
-                
+
         except Exception as e:
             import logging
             logger = logging.getLogger(__name__)
@@ -243,22 +243,22 @@ class LocalRepository:
         """
         import logging
         logger = logging.getLogger(__name__)
-        
+
         try:
             logger.warning("🔧 Tentative de migration à chaud des colonnes de réception...")
-            
+
             # Importer le module de migration
             import sys
             import os
-            
+
             # Ajouter le répertoire scripts au path si nécessaire
             scripts_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'scripts')
             if scripts_dir not in sys.path:
                 sys.path.insert(0, scripts_dir)
-            
+
             # Importer et exécuter la migration
             import migrate_reception_fields
-            
+
             if hasattr(migrate_reception_fields, 'main'):
                 result = migrate_reception_fields.main()
                 # main() retourne 0 pour succès, 1 pour échec
@@ -270,7 +270,7 @@ class LocalRepository:
                     raise Exception(f"Échec de la migration (code de sortie: {result})")
             else:
                 raise Exception("Fonction main() non trouvée dans migrate_reception_fields")
-                
+
         except ImportError as e:
             logger.error(f"🔧 Module de migration non disponible: {e}")
             self._enable_degraded_mode("Module de migration non trouvé")
@@ -281,23 +281,23 @@ class LocalRepository:
     def _verify_columns_after_migration(self):
         """Vérifie que les colonnes sont maintenant présentes après migration."""
         required_columns = ["quantite_recue", "etat_reception", "commentaire_reception"]
-        
+
         try:
             conn = self._get_connection()
             cursor = conn.cursor()
             cursor.execute("PRAGMA table_info(envois)")
             existing_cols = [row[1].lower() for row in cursor.fetchall()]
             conn.close()
-            
+
             missing = [col for col in required_columns if col.lower() not in existing_cols]
-            
+
             if missing:
                 raise Exception(f"Colonnes encore manquantes: {missing}")
-            
+
             import logging
             logger = logging.getLogger(__name__)
             logger.info("✅ Vérification post-migration réussie - Toutes les colonnes présentes")
-            
+
         except Exception as e:
             import logging
             logger = logging.getLogger(__name__)
@@ -308,7 +308,7 @@ class LocalRepository:
         """Active le mode dégradé avec message explicatif."""
         self._degraded_mode = True
         self._degraded_reason = reason
-        
+
         import logging
         logger = logging.getLogger(__name__)
         logger.warning(f"⚠️ MODE DÉGRADÉ ACTIVÉ: {reason}")
@@ -317,7 +317,7 @@ class LocalRepository:
     def is_degraded_mode(self) -> tuple[bool, str]:
         """
         Retourne l'état du mode dégradé.
-        
+
         Returns:
             Tuple (is_degraded, reason)
         """
@@ -1056,220 +1056,112 @@ class LocalRepository:
 
 
 
-    def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> bool:
-
-
+    def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         """
-
-
-
-
-
-        Met à jour un envoi
-
-
-
-
-
-
-
-
-
-
-
+        Met à jour un envoi de façon robuste et sécurisée.
+        
         Args:
-
-
-
-
-
-            envoi_id: ID de l'envoi à mettre à jour
-
-
-
-
-
-            updates: Dictionnaire des champs à mettre à jour
-
-
-
-
-
-
-
-
-
-
-
+            envoi_id: ID de l'envoi à mettre à jour (sera validé)
+            updates: Dictionnaire des champs à mettre à jour (SQL sécurisé)
+        
         Returns:
-
-
-
-
-
-            True si succès, False sinon
-
-
-
-
-
+            (success: bool, error_message: Optional[str])
+            - (True, None): Succès complet
+            - (False, "raison"): Échec avec message d'erreur explicite
         """
-
-
-
-
-
-        conn = self._get_connection()
-
-
-
-
-
-        cursor = conn.cursor()
-
-
-
-
-
+        # === VALIDATION DES ENTRÉES ===
+        if not envoi_id or not isinstance(envoi_id, str):
+            return False, "ID d'envoi invalide ou vide"
+            
+        if not updates or not isinstance(updates, dict):
+            return False, "Aucune mise à jour fournie ou format invalide"
+            
+        # Vérifier que nous avons au moins un champ valide à mettre à jour
+        valid_updates = {k: v for k, v in updates.items() if k and isinstance(k, str)}
+        if not valid_updates:
+            return False, "Aucun champ valide à mettre à jour"
+        
+        # === PRÉPARATION SÉCURISÉE DE LA REQUÊTE ===
+        conn = None
+        cursor = None
+        
         try:
-
-
-
-
-
-            # Ajouter timestamp de modification
-
-
-
-
-
-            updates["updated_at"] = datetime.now().timestamp()
-
-
-
-
-
-            updates["synced"] = 0  # Marquer comme non synchronisé
-
-
-
-
-
-            # Construire la requête UPDATE
-
-
-
-
-
-            set_clauses = [f"{key} = :{key}" for key in updates.keys()]
-
-
-
-
-
-            query = f"UPDATE envois SET {', '.join(set_clauses)} WHERE id = :id"
-
-
-
-
-
-            # Ajouter l'ID aux paramètres
-
-
-
-
-
-            params = dict(updates)
-
-
-
-
-
+            conn = self._get_connection()
+            if not conn:
+                return False, "Impossible de se connecter à la base de données"
+                
+            cursor = conn.cursor()
+            
+            # Ajouter automatiquement les métadonnées de modification
+            safe_updates = dict(valid_updates)
+            safe_updates["updated_at"] = datetime.now().timestamp()
+            safe_updates["synced"] = 0  # Marquer comme non synchronisé
+            
+            # Construction de la requête avec paramètres sécurisés (NO f-strings)
+            set_clauses = []
+            for key in safe_updates.keys():
+                # Validation des noms de colonnes (alphanumérique + underscore seulement)
+                if not key.replace('_', '').isalnum():
+                    return False, f"Nom de colonne invalide détecté: {key}"
+                set_clauses.append(f"{key} = :{key}")
+            
+            query = "UPDATE envois SET " + ", ".join(set_clauses) + " WHERE id = :id"
+            
+            # Paramètres sécurisés avec ID
+            params = dict(safe_updates)
             params["id"] = envoi_id
-
-
-
-
-
+            
+            # === EXÉCUTION SÉCURISÉE ===
             cursor.execute(query, params)
-
-
-
-
-
-            if cursor.rowcount > 0:
-
-
-
-
-
+            rows_affected = cursor.rowcount
+            
+            if rows_affected > 0:
                 conn.commit()
-
-
-
-
-
-                print(f"[OK] Envoi {envoi_id} mis à jour")
-
-
-
-
-
-                return True
-
-
-
-
-
+                print(f"[OK] Envoi {envoi_id} mis à jour avec succès ({rows_affected} ligne(s))")
+                return True, None
+                
+            elif rows_affected == 0:
+                # Vérifier si l'ID existe (pour diagnostiquer)
+                cursor.execute("SELECT id FROM envois WHERE id = ?", (envoi_id,))
+                if cursor.fetchone():
+                    return False, f"Aucune modification appliquée pour l'envoi {envoi_id}"
+                else:
+                    return False, f"Envoi introuvable avec l'ID: {envoi_id}"
             else:
-
-
-
-
-
-                print(f"[WARN] Aucun envoi trouvé avec l'ID {envoi_id}")
-
-
-
-
-
-                return False
-
-
-
-
-
+                return False, f"Résultat inattendu: {rows_affected} lignes affectées"
+                
+        except sqlite3.IntegrityError as e:
+            if conn:
+                conn.rollback()
+            return False, f"Contrainte de base de données violée: {str(e)}"
+            
+        except sqlite3.OperationalError as e:
+            if conn:
+                conn.rollback()
+            if "no such column" in str(e).lower():
+                return False, f"Colonne inexistante dans la base de données: {str(e)}"
+            elif "database is locked" in str(e).lower():
+                return False, "Base de données temporairement verrouillée"
+            else:
+                return False, f"Erreur opérationnelle de base de données: {str(e)}"
+            
         except Exception as e:
-
-
-
-
-
-            print(f"[ERROR] Erreur mise à jour envoi {envoi_id}: {e}")
-
-
-
-
-
-            conn.rollback()
-
-
-
-
-
-            raise
-
-
-
-
-
+            if conn:
+                conn.rollback()
+            return False, f"Erreur technique lors de la mise à jour: {str(e)}"
+            
         finally:
-
-
-
-
-
-            conn.close()
+            # Nettoyage sécurisé des ressources
+            if cursor:
+                try:
+                    cursor.close()
+                except:
+                    pass
+            if conn:
+                try:
+                    conn.close()
+                except:
+                    pass
 
 
 
