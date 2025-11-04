@@ -1,406 +1,1981 @@
 #!/usr/bin/env python3
-"""
-Repository local pour les envois - Interface standardisée
+
+
+
+
+
 """
 
+
+
+
+
+Repository local pour les envois - Interface standardisée
+
+
+
+
+
+"""
+
+
+
+
+
+
+
+
 import sqlite3
+
+
+
+
+
 import uuid
+
+
+
+
+
 from datetime import datetime
+
+
+
+
+
 from typing import List, Dict, Any, Optional
+
+
+
+
+
 import os
 
 
+
+
+
+
+
+
 class LocalRepository:
+
+
     """Repository local pour gérer les envois avec interface standardisée"""
 
+
+
+
+
     def __init__(self, db_path: str = None):
+
+
+
+
+
         self.db_path = db_path or self._find_db_path()
+
+
+
+
+
         self._ensure_connection()
+        
+        # 🔧 Auto-réparation des colonnes de réception au démarrage
+        self._degraded_mode = False
+        self.ensure_reception_columns()
+
+
+
+
 
     def _find_db_path(self) -> str:
+
+
         """Trouve automatiquement le chemin de la base de données"""
+
+
+
+
+
         for path in ["data/roma.db", "db/roma.db", "roma.db"]:
+
+
+
+
+
             if os.path.exists(path):
+
+
+
+
+
                 return path
+
+
+
+
+
         return "data/roma.db"  # défaut
 
+
+
+
+
     def _ensure_connection(self):
+
+
         """Assure que la base de données est accessible"""
+
+
+
+
+
         try:
+
+
+
+
+
             conn = sqlite3.connect(self.db_path)
+
+
+
+
+
             conn.close()
+
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Impossible de se connecter à {self.db_path}: {e}")
+
+
+
+
+
             raise
 
+
+
+
+
     def _get_connection(self) -> sqlite3.Connection:
+
+
         """Obtient une connexion à la base de données"""
+
+
+
+
+
         conn = sqlite3.connect(self.db_path)
+
+
+
+
+
         conn.row_factory = sqlite3.Row  # Pour accéder aux colonnes par nom
+
+
+
+
+
         return conn
 
-    def create_envoi(self, data: Dict[str, Any]) -> str:
+    def ensure_reception_columns(self):
         """
+        🔧 Auto-réparation: Vérifie et crée les colonnes de réception manquantes.
+        
+        Si une migration échoue, active le mode dégradé qui désactive 
+        les fonctionnalités de réception dans l'UI.
+        """
+        required_columns = [
+            ("quantite_recue", "REAL DEFAULT 0"),
+            ("etat_reception", "TEXT DEFAULT 'Incomplet'"),
+            ("commentaire_reception", "TEXT DEFAULT ''")
+        ]
+        
+        missing_columns = []
+        
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Vérifier les colonnes existantes
+            cursor.execute("PRAGMA table_info(envois)")
+            existing_cols = [row[1].lower() for row in cursor.fetchall()]
+            
+            for col_name, _ in required_columns:
+                if col_name.lower() not in existing_cols:
+                    missing_columns.append(col_name)
+            
+            conn.close()
+            
+            if missing_columns:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"🔧 Colonnes de réception manquantes détectées: {missing_columns}")
+                
+                # Tentative de migration à chaud
+                self._attempt_hot_migration()
+            else:
+                # Toutes les colonnes sont présentes
+                print(f"[OK] Colonnes de réception vérifiées: {[col for col, _ in required_columns]}")
+                
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"🔧 Erreur lors de la vérification des colonnes: {e}")
+            self._enable_degraded_mode("Erreur de vérification du schéma")
+
+    def _attempt_hot_migration(self):
+        """
+        Tentative de migration à chaud via le script de migration.
+        En cas d'échec, active le mode dégradé.
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+        
+        try:
+            logger.warning("🔧 Tentative de migration à chaud des colonnes de réception...")
+            
+            # Importer le module de migration
+            import sys
+            import os
+            
+            # Ajouter le répertoire scripts au path si nécessaire
+            scripts_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'scripts')
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            
+            # Importer et exécuter la migration
+            import migrate_reception_fields
+            
+            if hasattr(migrate_reception_fields, 'main'):
+                result = migrate_reception_fields.main()
+                if result:
+                    logger.info("✅ Migration à chaud réussie !")
+                    # Re-vérifier les colonnes
+                    self._verify_columns_after_migration()
+                else:
+                    raise Exception("Échec de la migration (code de retour négatif)")
+            else:
+                raise Exception("Fonction main() non trouvée dans migrate_reception_fields")
+                
+        except ImportError as e:
+            logger.error(f"🔧 Module de migration non disponible: {e}")
+            self._enable_degraded_mode("Module de migration non trouvé")
+        except Exception as e:
+            logger.error(f"🔧 Échec de la migration à chaud: {e}")
+            self._enable_degraded_mode(f"Migration échouée: {str(e)}")
+
+    def _verify_columns_after_migration(self):
+        """Vérifie que les colonnes sont maintenant présentes après migration."""
+        required_columns = ["quantite_recue", "etat_reception", "commentaire_reception"]
+        
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            cursor.execute("PRAGMA table_info(envois)")
+            existing_cols = [row[1].lower() for row in cursor.fetchall()]
+            conn.close()
+            
+            missing = [col for col in required_columns if col.lower() not in existing_cols]
+            
+            if missing:
+                raise Exception(f"Colonnes encore manquantes: {missing}")
+            
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.info("✅ Vérification post-migration réussie - Toutes les colonnes présentes")
+            
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"🔧 Vérification post-migration échouée: {e}")
+            self._enable_degraded_mode("Colonnes manquantes après migration")
+
+    def _enable_degraded_mode(self, reason: str):
+        """Active le mode dégradé avec message explicatif."""
+        self._degraded_mode = True
+        self._degraded_reason = reason
+        
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.warning(f"⚠️ MODE DÉGRADÉ ACTIVÉ: {reason}")
+        logger.warning("⚠️ Les fonctionnalités de réception sont désactivées")
+
+    def is_degraded_mode(self) -> tuple[bool, str]:
+        """
+        Retourne l'état du mode dégradé.
+        
+        Returns:
+            Tuple (is_degraded, reason)
+        """
+        if hasattr(self, '_degraded_mode') and self._degraded_mode:
+            reason = getattr(self, '_degraded_reason', 'Raison inconnue')
+            return True, reason
+        return False, ""
+
+
+
+
+
+    def create_envoi(self, data: Dict[str, Any]) -> str:
+
+
+        """
+
+
+
+
+
         Crée un nouvel envoi
 
+
+
+
+
+
+
+
+
+
+
         Args:
+
+
+
+
+
             data: Dictionnaire avec les données de l'envoi
 
+
+
+
+
+
+
+
+
+
+
         Returns:
+
+
+
+
+
             ID de l'envoi créé
+
+
+
+
+
         """
+
+
+
+
+
         conn = self._get_connection()
+
+
+
+
+
         cursor = conn.cursor()
 
+
+
+
+
         try:
+
+
+
+
+
             # Générer un ID unique si non fourni
+
+
+
+
+
             envoi_id = data.get("id") or f"env_{uuid.uuid4().hex[:8]}"
 
+
+
+
+
             # Préparer les données avec valeurs par défaut
+
+
+
+
+
             import time
+
+
+
+
 
             now_timestamp = time.time()  # Unix timestamp comme le système existant
 
+
+
+
+
             insert_data = {
+
+
                 "id": envoi_id,
+
+
                 "ref": data.get("ref", ""),
+
+
                 "client": data.get("client", ""),
+
+
                 "statut": data.get("statut", "En préparation"),
+
+
                 "type": data.get("type", ""),
+
+
                 "reference": data.get("reference", ""),
+
+
                 "description": data.get("description", ""),
+
+
                 "expediteur": data.get("expediteur", ""),
+
+
                 "destinataire": data.get("destinataire", ""),
+
+
                 "adresse": data.get("adresse", ""),
+
+
                 "date_envoi": data.get("date_envoi", ""),
+
+
                 "qte_prevue": data.get("qte_prevue", 0),
-                "qte_recue": data.get("qte_recue", 0),
+
+
+                "quantite_recue": data.get("quantite_recue", data.get("qte_recue", 0)),  # Support des deux noms
+
+
                 "ecart": data.get("ecart", 0),
+
+
                 "receptionnaire": data.get("receptionnaire", ""),
+
+
                 "date_reception": data.get("date_reception", ""),
-                "commentaire_recp": data.get("commentaire_recp", data.get("commentaire_reception", "")),  # Support des deux noms
+
+
+                "commentaire_reception": data.get(
+
+
+                    "commentaire_reception", data.get("commentaire_recp", "")
+
+
+                ),  # Support des deux noms
+
+
                 "etat_reception": data.get("etat_reception", ""),
+
+
                 "date_prevue": data.get("date_prevue", ""),
+
+
                 "poids_kg": data.get("poids_kg", 0),
+
+
                 "transporteur": data.get("transporteur", ""),
+
+
                 "mode_transport": data.get("mode_transport", ""),
+
+
                 "cout_transport": data.get("cout_transport", 0),
+
+
                 "created_at": now_timestamp,
+
+
                 "updated_at": now_timestamp,
+
+
                 "synced": 0,
+
+
                 "deleted_at": None,
+
+
                 "device_id": data.get("device_id", "local"),
+
+
             }
 
+
+
+
+
             # Construire la requête INSERT
+
+
+
+
+
             columns = list(insert_data.keys())
+
+
+
+
+
             placeholders = [f":{col}" for col in columns]
 
+
+
+
+
             query = f"""
+
+
+
+
+
                 INSERT INTO envois ({', '.join(columns)})
+
+
+
+
+
                 VALUES ({', '.join(placeholders)})
+
+
+
+
+
             """
 
+
+
+
+
             cursor.execute(query, insert_data)
+
+
+
+
+
             conn.commit()
 
+
+
+
+
             print(f"[OK] Envoi créé: {envoi_id}")
+
+
+
+
+
             return envoi_id
 
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Erreur création envoi: {e}")
+
+
+
+
+
             conn.rollback()
+
+
+
+
+
             raise
+
+
+
+
+
         finally:
+
+
+
+
+
             conn.close()
 
+
+
+
+
     def get_all_envois(self, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
+
+
         """
+
+
+
+
+
         Récupère tous les envois avec filtres optionnels
 
+
+
+
+
+
+
+
+
+
+
         Args:
+
+
+
+
+
             filters: Dictionnaire de filtres (statut, client, etc.)
 
+
+
+
+
+
+
+
+
+
+
         Returns:
+
+
+
+
+
             Liste des envois
+
+
+
+
+
         """
+
+
+
+
+
         conn = self._get_connection()
+
+
+
+
+
         cursor = conn.cursor()
 
+
+
+
+
         try:
+
+
+
+
+
             # Base query
+
+
+
+
+
             query = "SELECT * FROM envois WHERE deleted_at IS NULL"
+
+
+
+
+
             params = {}
 
+
+
+
+
             # Ajouter les filtres
+
+
+
+
+
             if filters:
+
+
+
+
+
                 filter_conditions = []
 
+
+
+
+
                 for key, value in filters.items():
+
+
+
+
+
                     if value and key in ["statut", "client", "type", "transporteur"]:
+
+
+
+
+
                         filter_conditions.append(f"{key} = :{key}")
+
+
+
+
+
                         params[key] = value
+
+
+
+
+
                     elif key == "date_from" and value:
+
+
+
+
+
                         filter_conditions.append("date_envoi >= :date_from")
+
+
+
+
+
                         params["date_from"] = value
+
+
+
+
+
                     elif key == "date_to" and value:
+
+
+
+
+
                         filter_conditions.append("date_envoi <= :date_to")
+
+
+
+
+
                         params["date_to"] = value
 
+
+
+
+
                 if filter_conditions:
+
+
+
+
+
                     query += " AND " + " AND ".join(filter_conditions)
 
+
+
+
+
             # Trier par date de création (plus récents en premier)
+
+
+
+
+
             query += " ORDER BY created_at DESC"
 
+
+
+
+
             cursor.execute(query, params)
+
+
+
+
+
             rows = cursor.fetchall()
 
+
+
+
+
             # Convertir en dictionnaires avec normalisation
+
+
+
+
+
             import sys
+
+
+
+
+
             import os
 
+
+
+
+
             # Ajouter le répertoire parent au path pour importer normalizers
+
+
+
+
+
             parent_dir = os.path.dirname(
+
+
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
             )
+
+
+
+
+
             if parent_dir not in sys.path:
+
+
+
+
+
                 sys.path.insert(0, parent_dir)
+
+
+
+
 
             from normalizers import normalize_row
 
+
+
+
+
             envois = []
+
+
+
+
+
             for row in rows:
+
+
+
+
+
                 envoi = normalize_row(dict(row))
+
+
+
+
+
                 envois.append(envoi)
 
+
+
+
+
             print(f"[OK] {len(envois)} envois récupérés")
+
+
+
+
+
             return envois
 
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Erreur récupération envois: {e}")
+
+
+
+
+
             raise
+
+
+
+
+
         finally:
+
+
+
+
+
             conn.close()
+
+
+
+
 
     def get_envoi_by_id(self, envoi_id: str) -> Optional[Dict[str, Any]]:
+
+
         """Récupère un envoi par son ID"""
+
+
+
+
+
         conn = self._get_connection()
+
+
+
+
+
         cursor = conn.cursor()
 
+
+
+
+
         try:
+
+
+
+
+
             cursor.execute(
+
+
                 "SELECT * FROM envois WHERE id = ? AND deleted_at IS NULL", (envoi_id,)
+
+
             )
+
+
+
+
+
             row = cursor.fetchone()
 
+
+
+
+
             if row:
+
+
+
+
+
                 return dict(row)
+
+
+
+
+
             return None
 
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Erreur récupération envoi {envoi_id}: {e}")
+
+
+
+
+
             raise
+
+
+
+
+
         finally:
+
+
+
+
+
             conn.close()
 
+
+
+
+
     def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> bool:
+
+
         """
+
+
+
+
+
         Met à jour un envoi
 
+
+
+
+
+
+
+
+
+
+
         Args:
+
+
+
+
+
             envoi_id: ID de l'envoi à mettre à jour
+
+
+
+
+
             updates: Dictionnaire des champs à mettre à jour
 
+
+
+
+
+
+
+
+
+
+
         Returns:
+
+
+
+
+
             True si succès, False sinon
+
+
+
+
+
         """
+
+
+
+
+
         conn = self._get_connection()
+
+
+
+
+
         cursor = conn.cursor()
 
+
+
+
+
         try:
+
+
+
+
+
             # Ajouter timestamp de modification
+
+
+
+
+
             updates["updated_at"] = datetime.now().timestamp()
+
+
+
+
+
             updates["synced"] = 0  # Marquer comme non synchronisé
 
+
+
+
+
             # Construire la requête UPDATE
+
+
+
+
+
             set_clauses = [f"{key} = :{key}" for key in updates.keys()]
+
+
+
+
+
             query = f"UPDATE envois SET {', '.join(set_clauses)} WHERE id = :id"
 
+
+
+
+
             # Ajouter l'ID aux paramètres
+
+
+
+
+
             params = dict(updates)
+
+
+
+
+
             params["id"] = envoi_id
+
+
+
+
 
             cursor.execute(query, params)
 
+
+
+
+
             if cursor.rowcount > 0:
+
+
+
+
+
                 conn.commit()
+
+
+
+
+
                 print(f"[OK] Envoi {envoi_id} mis à jour")
+
+
+
+
+
                 return True
+
+
+
+
+
             else:
+
+
+
+
+
                 print(f"[WARN] Aucun envoi trouvé avec l'ID {envoi_id}")
+
+
+
+
+
                 return False
 
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Erreur mise à jour envoi {envoi_id}: {e}")
+
+
+
+
+
             conn.rollback()
+
+
+
+
+
             raise
+
+
+
+
+
         finally:
+
+
+
+
+
             conn.close()
 
+
+
+
+
     def mark_received(
+
+
         self,
+
+
         envoi_id: str,
+
+
         qte_recue: float,
+
+
         receptionnaire: str = "",
+
+
         commentaire: str = "",
+
+
         etat_reception: str = "Conforme",
+
+
     ) -> bool:
+
+
         """
+
+
+
+
+
         Marque un envoi comme reçu
 
+
+
+
+
+
+
+
+
+
+
         Args:
+
+
+
+
+
             envoi_id: ID de l'envoi
+
+
+
+
+
             qte_recue: Quantité reçue
+
+
+
+
+
             receptionnaire: Nom du réceptionnaire
+
+
+
+
+
             commentaire: Commentaire de réception
+
+
+
+
+
             etat_reception: État de la réception (Conforme, Incomplet, Endommagé, etc.)
 
+
+
+
+
+
+
+
+
+
+
         Returns:
+
+
+
+
+
             True si succès
+
+
+
+
+
         """
+
+
+
+
+
         updates = {
-            "qte_recue": qte_recue,
+
+
+            "quantite_recue": qte_recue,  # ✅ Nom standardisé
+
+
             "receptionnaire": receptionnaire,
-            "commentaire_recp": commentaire,  # Utiliser le bon nom de colonne
+
+
+            "commentaire_reception": commentaire,  # ✅ Nom standardisé (commentaire_recp -> commentaire_reception)
+
+
             "date_reception": datetime.now().strftime("%Y-%m-%d"),
+
+
             "etat_reception": etat_reception,  # Utilise l'état sélectionné par l'utilisateur
+
+
             # Note: statut sera recalculé automatiquement selon les règles métier
+
+
             # Seuls les admin_override peuvent forcer un statut
+
+
         }
 
+
+
+
+
         # Calculer l'écart
+
+
+
+
+
         envoi = self.get_envoi_by_id(envoi_id)
+
+
+
+
+
         if envoi and envoi.get("qte_prevue"):
-            updates["ecart"] = qte_recue - envoi["qte_prevue"]
+
+
+
+
+
+            updates["ecart"] = qte_recue - envoi["qte_prevue"]  # qte_recue est le paramètre de fonction
+
+
+
+
 
         return self.update_envoi(envoi_id, updates)
+
+
+
+
 
     def delete_envoi(self, envoi_id: str) -> bool:
+
+
         """
+
+
+
+
+
         Supprime (marque comme supprimé) un envoi
 
+
+
+
+
+
+
+
+
+
+
         Args:
+
+
+
+
+
             envoi_id: ID de l'envoi à supprimer
 
+
+
+
+
+
+
+
+
+
+
         Returns:
+
+
+
+
+
             True si succès
+
+
+
+
+
         """
+
+
+
+
+
         updates = {"deleted_at": datetime.now().timestamp(), "synced": 0}
+
+
+
+
 
         return self.update_envoi(envoi_id, updates)
 
+
+
+
+
     def get_statistics(self) -> Dict[str, Any]:
+
+
         """Retourne des statistiques sur les envois"""
+
+
+
+
+
         conn = self._get_connection()
+
+
+
+
+
         cursor = conn.cursor()
 
+
+
+
+
         try:
+
+
+
+
+
             stats = {}
 
+
+
+
+
             # Total envois actifs
+
+
+
+
+
             cursor.execute("SELECT COUNT(*) FROM envois WHERE deleted_at IS NULL")
+
+
+
+
+
             stats["total_envois"] = cursor.fetchone()[0]
 
+
+
+
+
             # Par statut
+
+
+
+
+
             cursor.execute(
+
+
                 """
-                SELECT statut, COUNT(*) 
-                FROM envois 
-                WHERE deleted_at IS NULL 
+
+
+
+
+
+                SELECT statut, COUNT(*)
+
+
+
+
+
+                FROM envois
+
+
+
+
+
+                WHERE deleted_at IS NULL
+
+
+
+
+
                 GROUP BY statut
+
+
+
+
+
             """
+
+
             )
+
+
+
+
+
             stats["par_statut"] = dict(cursor.fetchall())
 
+
+
+
+
             # Envois en attente (statut canonique)
+
+
+
+
+
             cursor.execute(
+
+
                 """
-                SELECT COUNT(*) 
-                FROM envois 
-                WHERE deleted_at IS NULL 
+
+
+
+
+
+                SELECT COUNT(*)
+
+
+
+
+
+                FROM envois
+
+
+
+
+
+                WHERE deleted_at IS NULL
+
+
+
+
+
                 AND (statut = 'En attente' OR statut IS NULL)
+
+
+
+
+
             """
+
+
             )
+
+
+
+
+
             stats["en_attente"] = cursor.fetchone()[0]
 
+
+
+
+
             # Livraisons récentes (7 derniers jours) → statuts "Conforme"
+
+
+
+
+
             cursor.execute(
+
+
                 """
-                SELECT COUNT(*) 
-                FROM envois 
-                WHERE deleted_at IS NULL 
+
+
+
+
+
+                SELECT COUNT(*)
+
+
+
+
+
+                FROM envois
+
+
+
+
+
+                WHERE deleted_at IS NULL
+
+
+
+
+
                 AND statut = 'Conforme'
+
+
+
+
+
                 AND date_reception >= date('now', '-7 days')
+
+
+
+
+
             """
+
+
             )
+
+
+
+
+
             stats["livraisons_recent"] = cursor.fetchone()[0]
+
+
+
+
 
             return stats
 
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Erreur calcul statistiques: {e}")
+
+
+
+
+
             return {}
+
+
+
+
+
         finally:
+
+
+
+
+
             conn.close()
 
+
+
+
+
     def get_commentaire_recp_by_id(self, envoi_id: str) -> Optional[str]:
+
+
         """Récupère uniquement le commentaire de réception pour un envoi spécifique.
-        
+
+
+
+
+
+
+
+
+
+
+
         Args:
+
+
+
+
+
             envoi_id: ID de l'envoi
-            
+
+
+
+
+
+
+
+
+
+
+
         Returns:
+
+
+
+
+
             Le commentaire de réception ou None si non trouvé
+
+
+
+
+
         """
+
+
+
+
+
         conn = self._get_connection()
+
+
+
+
+
         cursor = conn.cursor()
-        
+
+
+
+
+
         try:
+
+
+
+
+
             cursor.execute(
-                "SELECT commentaire_recp FROM envois WHERE id = ?",
-                (str(envoi_id),)
+
+
+                "SELECT commentaire_recp FROM envois WHERE id = ?", (str(envoi_id),)
+
+
             )
+
+
+
+
+
             result = cursor.fetchone()
+
+
+
+
+
             return result["commentaire_recp"] if result else None
-            
+
+
+
+
+
         except Exception as e:
+
+
+
+
+
             print(f"[ERROR] Erreur récupération commentaire_recp: {e}")
+
+
+
+
+
             return None
+
+
+
+
+
         finally:
+
+
+
+
+
             conn.close()
+
+
+
+
+
+
 
 
 # Test de base
+
+
+
+
+
 if __name__ == "__main__":
+
+
+
+
+
     repo = LocalRepository()
 
+
+
+
+
     # Test création
+
+
+
+
+
     test_envoi = {
+
+
         "ref": "TEST001",
+
+
         "client": "Client Test",
+
+
         "type": "Colis",
+
+
         "description": "Test du repository",
+
+
         "qte_prevue": 5,
+
+
     }
 
+
+
+
+
     envoi_id = repo.create_envoi(test_envoi)
+
+
+
+
+
     print(f"Test envoi créé: {envoi_id}")
 
+
+
+
+
     # Test récupération
+
+
+
+
+
     envois = repo.get_all_envois()
+
+
+
+
+
     print(f"Total envois: {len(envois)}")
 
+
+
+
+
     # Test statistiques
+
+
+
+
+
     stats = repo.get_statistics()
+
+
+
+
+
     print(f"Statistiques: {stats}")
+
+

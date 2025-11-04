@@ -5712,6 +5712,9 @@ class MainWindow(QMainWindow):
 
 
             self._data_layer = SQLiteAdapter()
+            
+            # 🔧 Vérification du mode dégradé après initialisation
+            self._check_degraded_mode()
 
 
 
@@ -11884,27 +11887,27 @@ class MainWindow(QMainWindow):
         """
         Applique les couleurs de statut à une ligne spécifique du tableau.
         Utilise le mapping: Conforme (vert), En attente (bleu/gris), Action requise (orange), Endommagé (rouge)
-        
+
         Args:
             row (int): Index de la ligne dans le tableau
         """
         try:
             if row >= self.table.rowCount() or row < 0:
                 return
-            
+n
             # Récupérer les headers et créer l'index
             headers = [self.table.horizontalHeaderItem(col).text() for col in range(self.table.columnCount())]
             idx = self._idx(headers)
-            
+
             # Construire les données de la ligne
             row_data = []
             for col in range(self.table.columnCount()):
                 item = self.table.item(row, col)
                 row_data.append(item.text() if item else "")
-            
+
             # Calculer le statut et les couleurs
             status_text, bg_color, fg_color = self._calculate_official_status(row_data, idx)
-            
+
             # Appliquer les couleurs à la cellule statut
             statut_col = idx.get("statut", 7)
             if statut_col < self.table.columnCount():
@@ -11913,7 +11916,7 @@ class MainWindow(QMainWindow):
                     cell_stat.setBackground(QColor(bg_color))
                     cell_stat.setForeground(QColor(fg_color))
                     cell_stat.setText(status_text)
-            
+
             # Appliquer les couleurs d'écart si nécessaire
             ecart_col = idx.get("ecart", self.COL_ECART)
             if ecart_col < self.table.columnCount():
@@ -11923,7 +11926,7 @@ class MainWindow(QMainWindow):
                     if ecart != 0:
                         cell_ecart.setBackground(QColor("#EF4444"))
                         cell_ecart.setForeground(Qt.white)
-            
+
         except Exception as e:
             print(f"Erreur lors de l'application des couleurs de statut à la ligne {row}: {e}")
 
@@ -13228,9 +13231,40 @@ class MainWindow(QMainWindow):
 
                     cell_ecart.setForeground(Qt.white)
 
-
-
-
+    def _check_degraded_mode(self):
+        """
+        🔧 Vérifie si la DataLayer est en mode dégradé et adapte l'UI.
+        
+        Désactive le bouton "Marquer reçu" et ajoute un tooltip explicatif
+        si les colonnes de réception sont manquantes.
+        """
+        try:
+            # Vérifier si SQLiteAdapter et son repo existent
+            if hasattr(self._data_layer, 'repo') and hasattr(self._data_layer.repo, 'is_degraded_mode'):
+                is_degraded, reason = self._data_layer.repo.is_degraded_mode()
+                
+                if is_degraded:
+                    # Désactiver le bouton "Marquer reçu"
+                    if hasattr(self, 'btn_rec'):
+                        self.btn_rec.setEnabled(False)
+                        self.btn_rec.setToolTip(f"⚠️ Mode dégradé: {reason}\n\nLes colonnes de réception sont manquantes dans la base de données.\nContactez l'administrateur ou exécutez une migration.")
+                        logger.warning(f"🔧 UI en mode dégradé - Bouton 'Marquer reçu' désactivé: {reason}")
+                    
+                    # Optionnel: Ajouter un message d'avertissement dans la status bar
+                    if hasattr(self, 'statusbar'):
+                        self.statusbar.showMessage(f"⚠️ Mode dégradé: Fonctionnalités de réception limitées", 10000)
+                else:
+                    # Mode normal - s'assurer que le bouton est activé
+                    if hasattr(self, 'btn_rec'):
+                        self.btn_rec.setEnabled(True)
+                        self.btn_rec.setToolTip("Marquer cet envoi comme reçu")
+                        
+        except Exception as e:
+            logger.error(f"🔧 Erreur lors de la vérification du mode dégradé: {e}")
+            # En cas d'erreur, désactiver par sécurité
+            if hasattr(self, 'btn_rec'):
+                self.btn_rec.setEnabled(False)
+                self.btn_rec.setToolTip("⚠️ Erreur de configuration - Fonctionnalité temporairement indisponible")
 
     def _mark_received(self):
         """
@@ -13452,14 +13486,14 @@ class MainWindow(QMainWindow):
                 id_item = self.table.item(current_row, 0)
                 if id_item:
                     selected_envoi_id = id_item.text()
-            
+
             # Rafraîchir le contenu du tableau
             self._populate_list()
-            
+
             # Re-appliquer les couleurs de statut à toutes les lignes
             for row in range(self.table.rowCount()):
                 self.apply_status_colors(row)
-            
+
             # Restaurer la sélection si possible
             if selected_envoi_id:
                 for row in range(self.table.rowCount()):
@@ -13467,7 +13501,7 @@ class MainWindow(QMainWindow):
                     if id_item and id_item.text() == selected_envoi_id:
                         self.table.setCurrentCell(row, self.table.currentColumn())
                         break
-            
+
             self._refresh_dashboard()
         except Exception as e:
             from logging_config import get_app_logger
