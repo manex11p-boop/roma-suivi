@@ -347,6 +347,30 @@
         }
       ],
       "detail": "Run all tests with pytest in quiet mode"
+    },
+    {
+      "label": "Dev Bootstrap",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath}",
+      "args": [
+        "scripts/dev_bootstrap.py"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": false
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "detail": "Complete development bootstrap: migrate → test → launch app"
     }
   ]
 }
