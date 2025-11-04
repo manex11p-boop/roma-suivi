@@ -99,6 +99,9 @@ from datetime import datetime, timedelta, date, timezone
 
 from dotenv import load_dotenv
 
+# Import des dialogues centralisés
+from ui.dialogs import DialogHelper
+
 
 
 
@@ -4867,7 +4870,7 @@ class LoginDialog(QDialog):
 
 
 
-            QMessageBox.critical(self, "Erreur", "Identifiants invalides.")
+            self.dialog_helper.show_error("Erreur d'authentification", "Identifiants invalides.")
 
 
 
@@ -4966,6 +4969,9 @@ class MainWindow(QMainWindow):
 
 
         self.fb = fb
+        
+        # Initialiser le helper de dialogues centralisé
+        self.dialog_helper = DialogHelper(self)
 
 
 
@@ -11474,7 +11480,7 @@ class MainWindow(QMainWindow):
 
 
 
-                QMessageBox.information(self, "Succès", "Envoi créé.")
+                self.dialog_helper.show_success("Envoi créé.")
 
 
 
@@ -11624,7 +11630,7 @@ class MainWindow(QMainWindow):
 
 
 
-            QMessageBox.critical(self, "Erreur", "Qté prévue doit être un nombre.")
+            self.dialog_helper.show_error("Erreur de validation", "La quantité prévue doit être un nombre.")
 
 
 
