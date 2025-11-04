@@ -13543,9 +13543,9 @@ class MainWindow(QMainWindow):
 
         return filtered_rows
 
-
-
-
+    def _period_days(self):
+        """Retourne le nombre de jours pour les statistiques de période (défaut: 30 jours)"""
+        return 30
 
     def _delete_envoi(self):
 
