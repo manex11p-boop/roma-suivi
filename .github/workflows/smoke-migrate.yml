@@ -1,0 +1,115 @@
+name: Smoke Test - Migration Reception
+
+on:
+  # Déclenchement manuel
+  workflow_dispatch:
+  # Push sur les branches principales
+  push:
+    branches: [ main, master, develop ]
+  # Pull requests
+  pull_request:
+    branches: [ main, master, develop ]
+
+jobs:
+  test-migration:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        python-version: [3.11]
+        backend: [sqlite, postgres]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+        
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        # Installer psycopg2 pour PostgreSQL
+        if [ "${{ matrix.backend }}" == "postgres" ]; then
+          pip install psycopg2-binary
+        fi
+        
+    - name: Setup SQLite backend
+      if: matrix.backend == 'sqlite'
+      run: |
+        echo "DB_PATH=test_migration.db" >> $GITHUB_ENV
+        echo "ROMA_DATASTORE=sqlite" >> $GITHUB_ENV
+        
+    - name: Setup PostgreSQL backend 
+      if: matrix.backend == 'postgres'
+      run: |
+        # Utiliser PostgreSQL en service
+        echo "POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/testdb" >> $GITHUB_ENV
+        echo "ROMA_DATASTORE=postgres" >> $GITHUB_ENV
+        
+    - name: Start PostgreSQL service
+      if: matrix.backend == 'postgres'
+      run: |
+        # Démarrer PostgreSQL
+        sudo systemctl start postgresql
+        sudo -u postgres createdb testdb
+        # Créer table envois basique pour le test
+        sudo -u postgres psql testdb -c "
+          CREATE TABLE IF NOT EXISTS envois (
+            id SERIAL PRIMARY KEY,
+            numero VARCHAR(50) NOT NULL,
+            date_creation TIMESTAMP DEFAULT NOW()
+          );
+        "
+        
+    - name: Create SQLite test database
+      if: matrix.backend == 'sqlite'
+      run: |
+        # Créer une base SQLite minimale pour le test
+        sqlite3 test_migration.db "
+          CREATE TABLE IF NOT EXISTS envois (
+            id INTEGER PRIMARY KEY,
+            numero TEXT NOT NULL,
+            date_creation DATETIME DEFAULT CURRENT_TIMESTAMP
+          );
+        "
+        
+    - name: Test database utilities
+      run: |
+        python scripts/db_utils.py
+        
+    - name: Run migration script
+      run: |
+        python scripts/migrate_reception_fields.py
+        
+    - name: Verify migration results
+      run: |
+        echo "🔍 Vérification des résultats de migration..."
+        if [ "${{ matrix.backend }}" == "sqlite" ]; then
+          echo "📊 Vérification SQLite:"
+          sqlite3 test_migration.db "PRAGMA table_info(envois);" 
+          echo "✅ Colonnes ajoutées:"
+          sqlite3 test_migration.db "SELECT name FROM pragma_table_info('envois') WHERE name IN ('quantite_recue', 'etat_reception', 'commentaire_reception');"
+        else
+          echo "🐘 Vérification PostgreSQL:"
+          sudo -u postgres psql testdb -c "SELECT column_name, data_type, column_default FROM information_schema.columns WHERE table_name = 'envois' AND column_name IN ('quantite_recue', 'etat_reception', 'commentaire_reception');"
+        fi
+        
+    - name: Test idempotency
+      run: |
+        echo "🔄 Test de l'idempotence..."
+        python scripts/migrate_reception_fields.py
+        echo "✅ Seconde exécution réussie (idempotence OK)"
+        
+    - name: Upload logs
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: migration-logs-${{ matrix.backend }}-${{ matrix.python-version }}
+        path: |
+          logs/migrations.log
+          test_migration.db
+        retention-days: 5
