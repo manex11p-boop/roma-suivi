@@ -371,6 +371,30 @@
         "cwd": "${workspaceFolder}"
       },
       "detail": "Complete development bootstrap: migrate → test → launch app"
+    },
+    {
+      "label": "Rollback to last good",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-Command",
+        "Write-Host '🚨 ROLLBACK D''URGENCE EN COURS...' -ForegroundColor Red; Write-Host 'Étape 1/3: Sauvegarde des modifications en cours...' -ForegroundColor Yellow; git stash -u; if($LASTEXITCODE -eq 0) { Write-Host '✅ Modifications sauvegardées dans le stash' -ForegroundColor Green } else { Write-Host '⚠️ Aucune modification à sauvegarder' -ForegroundColor Yellow }; Write-Host 'Étape 2/3: Reset vers dernier état stable (pre-self-healing)...' -ForegroundColor Yellow; git reset --hard pre-self-healing; if($LASTEXITCODE -eq 0) { Write-Host '✅ Reset terminé avec succès' -ForegroundColor Green } else { Write-Host '❌ Erreur lors du reset!' -ForegroundColor Red; exit 1 }; Write-Host 'Étape 3/3: Vérification du démarrage...' -ForegroundColor Yellow; & ${config:python.defaultInterpreterPath} -c 'import sys; sys.path.insert(0, \"src\"); from main import main; print(\"✅ Application prête\")'; if($LASTEXITCODE -eq 0) { Write-Host '✅ ROLLBACK RÉUSSI - Application fonctionnelle' -ForegroundColor Green; Write-Host '' -ForegroundColor White; Write-Host '📋 POUR RESTAURER VOS MODIFICATIONS:' -ForegroundColor Cyan; Write-Host 'git stash list        # Voir les stash disponibles' -ForegroundColor White; Write-Host 'git stash pop         # Restaurer le dernier stash' -ForegroundColor White; Write-Host 'git stash apply       # Appliquer sans supprimer du stash' -ForegroundColor White } else { Write-Host '❌ ROLLBACK ÉCHOUÉ - Consultez les logs' -ForegroundColor Red }"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "new",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "problemMatcher": [],
+      "detail": "🚨 Emergency rollback to last known good state (pre-self-healing tag)"
     }
   ]
 }
