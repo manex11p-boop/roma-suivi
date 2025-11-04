@@ -13296,9 +13296,9 @@ class MainWindow(QMainWindow):
                 id_item = self.table.item(selected_row, 0)
                 if not id_item or not id_item.text().strip():
                     raise ValueError("ID envoi vide ou invalide")
-                
+
                 envoi_id = id_item.text().strip()
-                
+
                 # Récupération quantité prévue depuis les données actuelles
                 rows, headers = self._data_layer.get_all_envois()
                 idx = self._idx(headers)
@@ -13310,14 +13310,14 @@ class MainWindow(QMainWindow):
                         quantite_prevue = float(r[idx["qprev"]]) if r[idx["qprev"]] not in (None, "") else 0.0
                         envoi_trouve = True
                         break
-                
+
                 if not envoi_trouve:
                     raise ValueError(f"Envoi {envoi_id} non trouvé dans les données")
 
             except (ValueError, IndexError, TypeError) as e:
-                QMessageBox.critical(self, "Erreur de Sélection", 
+                QMessageBox.critical(self, "Erreur de Sélection",
                                    f"Impossible de récupérer l'envoi sélectionné : {e}")
-                log_exception_with_context(logger, e, "get_selected_envoi", 
+                log_exception_with_context(logger, e, "get_selected_envoi",
                                          {"selected_row": selected_row, "envoi_id": envoi_id})
                 return
 
@@ -13338,9 +13338,9 @@ class MainWindow(QMainWindow):
 
             # Saisie état de réception
             etat_reception, ok = QInputDialog.getItem(
-                self, "État de réception", 
+                self, "État de réception",
                 "Sélectionnez l'état de la réception :",
-                ["Conforme", "Incomplet", "Endommagé", "En attente"], 
+                ["Conforme", "Incomplet", "Endommagé", "En attente"],
                 0, False
             )
             if not ok:
@@ -13349,8 +13349,8 @@ class MainWindow(QMainWindow):
 
             # Saisie commentaire (optionnel)
             commentaire_reception, ok = QInputDialog.getMultiLineText(
-                self, "Commentaire (optionnel)", 
-                "Ajoutez un commentaire si nécessaire :", 
+                self, "Commentaire (optionnel)",
+                "Ajoutez un commentaire si nécessaire :",
                 ""
             )
             if not ok:
@@ -13361,10 +13361,10 @@ class MainWindow(QMainWindow):
                 # Conversions sécurisées avec gestion des valeurs nulles
                 quantite_prevue = float(quantite_prevue or 0)
                 quantite_recue = float(quantite_recue or 0)
-                
+
                 # Validation métier
                 if quantite_recue < 0:
-                    QMessageBox.critical(self, "Erreur de Validation", 
+                    QMessageBox.critical(self, "Erreur de Validation",
                                        "La quantité reçue ne peut pas être négative.")
                     return
 
@@ -13420,7 +13420,7 @@ class MainWindow(QMainWindow):
                 log_database_operation(logger, "UPDATE", "envois", envoi_id, True)
                 log_user_action(logger, "mark_received_success", self.username, envoi_id,
                               f"quantite_recue={quantite_recue}, ecart={ecart_calcule}, statut={statut}")
-                
+
             except Exception as db_error:
                 # Log détaillé de l'erreur
                 log_exception_with_context(logger, db_error, "database_update",
@@ -13437,19 +13437,30 @@ class MainWindow(QMainWindow):
                 else:
                     error_msg = f"Erreur technique lors de la sauvegarde : {db_error}"
 
-                QMessageBox.critical(self, "Erreur de Sauvegarde", 
+                QMessageBox.critical(self, "Erreur de Sauvegarde",
                                    f"{error_msg}\n\nConsultez les logs pour plus de détails.")
                 return
 
             # === 5. RAFRAÎCHISSEMENT INTERFACE (SANS BLOQUER UI) ===
             try:
+                # Sauvegarder la sélection actuelle avant rafraîchissement
+                current_selection_id = envoi_id
+
+                # Rafraîchir les données
                 self._refresh_stats()
-                self._refresh_table()
+                self._refresh_table_with_selection(current_selection_id)
                 self._set_dirty(True)
+
+                # Log confirmation UI update
+                logger.info(f"Interface rafraîchie avec succès, sélection préservée pour {current_selection_id}")
 
             except Exception as refresh_error:
                 log_exception_with_context(logger, refresh_error, "ui_refresh", {"envoi_id": envoi_id})
-                # Ne pas bloquer pour une erreur de rafraîchissement
+                # Fallback : rafraîchissement simple sans conservation sélection
+                try:
+                    self._refresh_table()
+                except:
+                    logger.warning("Rafraîchissement fallback impossible")
 
             # === 6. MESSAGE DE SUCCÈS ===
             success_msg = (
@@ -13526,6 +13537,45 @@ class MainWindow(QMainWindow):
             from logging_config import get_app_logger
             logger = get_app_logger()
             logger.error(f"Erreur rafraîchissement tableau: {e}")
+
+    def _refresh_table_with_selection(self, target_envoi_id):
+        """Rafraîchit le tableau en préservant la sélection spécifique"""
+        try:
+            from logging_config import get_app_logger
+            logger = get_app_logger()
+            
+            # Rafraîchir le contenu du tableau
+            self._populate_list()
+
+            # Re-appliquer les couleurs de statut à toutes les lignes
+            for row in range(self.table.rowCount()):
+                self.apply_status_colors(row)
+
+            # Rechercher et sélectionner la ligne correspondant à target_envoi_id
+            selection_restored = False
+            if target_envoi_id:
+                for row in range(self.table.rowCount()):
+                    id_item = self.table.item(row, 0)  # Colonne ID (cachée)
+                    if id_item and id_item.text().strip() == target_envoi_id:
+                        # Sélectionner la ligne complète et la rendre visible
+                        self.table.selectRow(row)
+                        self.table.scrollToItem(id_item, QAbstractItemView.EnsureVisible)
+                        selection_restored = True
+                        logger.info(f"Sélection restaurée pour envoi {target_envoi_id} à la ligne {row}")
+                        break
+            
+            if not selection_restored and target_envoi_id:
+                logger.warning(f"Impossible de restaurer la sélection pour l'envoi {target_envoi_id}")
+
+            self._refresh_dashboard()
+            
+        except Exception as e:
+            from logging_config import get_app_logger, log_exception_with_context
+            logger = get_app_logger()
+            log_exception_with_context(logger, e, "refresh_table_with_selection", 
+                                     {"target_envoi_id": target_envoi_id})
+            # Fallback vers rafraîchissement simple
+            self._refresh_table()
 
     def _filter_rows(self, rows, headers):
         """Filtre les lignes selon les critères de recherche et de filtrage actuels"""

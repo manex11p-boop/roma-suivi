@@ -1059,11 +1059,11 @@ class LocalRepository:
     def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         """
         Met à jour un envoi de façon robuste et sécurisée.
-        
+
         Args:
             envoi_id: ID de l'envoi à mettre à jour (sera validé)
             updates: Dictionnaire des champs à mettre à jour (SQL sécurisé)
-        
+
         Returns:
             (success: bool, error_message: Optional[str])
             - (True, None): Succès complet
@@ -1072,31 +1072,45 @@ class LocalRepository:
         # === VALIDATION DES ENTRÉES ===
         if not envoi_id or not isinstance(envoi_id, str):
             return False, "ID d'envoi invalide ou vide"
-            
+
         if not updates or not isinstance(updates, dict):
             return False, "Aucune mise à jour fournie ou format invalide"
-            
+
         # Vérifier que nous avons au moins un champ valide à mettre à jour
         valid_updates = {k: v for k, v in updates.items() if k and isinstance(k, str)}
         if not valid_updates:
             return False, "Aucun champ valide à mettre à jour"
-        
+
         # === PRÉPARATION SÉCURISÉE DE LA REQUÊTE ===
         conn = None
         cursor = None
-        
+
         try:
             conn = self._get_connection()
             if not conn:
                 return False, "Impossible de se connecter à la base de données"
-                
+
             cursor = conn.cursor()
+
+            # Mapping de compatibilité pour les clés (ecart_calcule -> ecart)
+            safe_updates = dict(valid_updates)
+            
+            # Mapper ecart_calcule vers ecart si nécessaire (compatibilité)
+            if "ecart_calcule" in safe_updates:
+                safe_updates["ecart"] = safe_updates.pop("ecart_calcule")
+            
+            # Filtrage des clés reconnues pour ignorer les clés inconnues
+            known_columns = {
+                "quantite_recue", "etat_reception", "commentaire_reception", 
+                "ecart", "statut", "date_reception", "receptionnaire",
+                "updated_at", "synced"
+            }
+            safe_updates = {k: v for k, v in safe_updates.items() if k in known_columns}
             
             # Ajouter automatiquement les métadonnées de modification
-            safe_updates = dict(valid_updates)
             safe_updates["updated_at"] = datetime.now().timestamp()
             safe_updates["synced"] = 0  # Marquer comme non synchronisé
-            
+
             # Construction de la requête avec paramètres sécurisés (NO f-strings)
             set_clauses = []
             for key in safe_updates.keys():
@@ -1104,22 +1118,22 @@ class LocalRepository:
                 if not key.replace('_', '').isalnum():
                     return False, f"Nom de colonne invalide détecté: {key}"
                 set_clauses.append(f"{key} = :{key}")
-            
+
             query = "UPDATE envois SET " + ", ".join(set_clauses) + " WHERE id = :id"
-            
+
             # Paramètres sécurisés avec ID
             params = dict(safe_updates)
             params["id"] = envoi_id
-            
+
             # === EXÉCUTION SÉCURISÉE ===
             cursor.execute(query, params)
             rows_affected = cursor.rowcount
-            
+
             if rows_affected > 0:
                 conn.commit()
                 print(f"[OK] Envoi {envoi_id} mis à jour avec succès ({rows_affected} ligne(s))")
                 return True, None
-                
+
             elif rows_affected == 0:
                 # Vérifier si l'ID existe (pour diagnostiquer)
                 cursor.execute("SELECT id FROM envois WHERE id = ?", (envoi_id,))
@@ -1129,12 +1143,12 @@ class LocalRepository:
                     return False, f"Envoi introuvable avec l'ID: {envoi_id}"
             else:
                 return False, f"Résultat inattendu: {rows_affected} lignes affectées"
-                
+
         except sqlite3.IntegrityError as e:
             if conn:
                 conn.rollback()
             return False, f"Contrainte de base de données violée: {str(e)}"
-            
+
         except sqlite3.OperationalError as e:
             if conn:
                 conn.rollback()
@@ -1144,12 +1158,12 @@ class LocalRepository:
                 return False, "Base de données temporairement verrouillée"
             else:
                 return False, f"Erreur opérationnelle de base de données: {str(e)}"
-            
+
         except Exception as e:
             if conn:
                 conn.rollback()
             return False, f"Erreur technique lors de la mise à jour: {str(e)}"
-            
+
         finally:
             # Nettoyage sécurisé des ressources
             if cursor:
