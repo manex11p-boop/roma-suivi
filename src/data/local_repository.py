@@ -261,12 +261,13 @@ class LocalRepository:
             
             if hasattr(migrate_reception_fields, 'main'):
                 result = migrate_reception_fields.main()
-                if result:
+                # main() retourne 0 pour succès, 1 pour échec
+                if result == 0:
                     logger.info("✅ Migration à chaud réussie !")
                     # Re-vérifier les colonnes
                     self._verify_columns_after_migration()
                 else:
-                    raise Exception("Échec de la migration (code de retour négatif)")
+                    raise Exception(f"Échec de la migration (code de sortie: {result})")
             else:
                 raise Exception("Fonction main() non trouvée dans migrate_reception_fields")
                 
