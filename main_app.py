@@ -513,7 +513,7 @@ def safe_get_column(row, idx, column_name, default=0):
     try:
         if column_name in idx:
             return row[idx[column_name]]
-        
+
         # Essayer des variantes du nom de colonne
         variants = {
             "Quantité prévue": [
@@ -536,14 +536,14 @@ def safe_get_column(row, idx, column_name, default=0):
             "etat_reception": ["etat_reception", "État réception", "etat_recep", "reception_state"],
             "commentaire_recep": ["commentaire_recep", "commentaire_reception", "comment_receipt"],
         }
-        
+
         if column_name in variants:
             for variant in variants[column_name]:
                 if variant in idx:
                     return row[idx[variant]]
-        
+
         return default
-    
+
     except (IndexError, KeyError, TypeError) as e:
         logging.warning(f"Erreur accès colonne '{column_name}': {e}")
         return default
@@ -4969,7 +4969,7 @@ class MainWindow(QMainWindow):
 
 
         self.fb = fb
-        
+
         # Initialiser le helper de dialogues centralisé
         self.dialog_helper = DialogHelper(self)
 
@@ -11880,6 +11880,53 @@ class MainWindow(QMainWindow):
             # En cas d'erreur, retourner un statut par défaut
             return "En attente", "#FF9506", "#FFFFFF"
 
+    def apply_status_colors(self, row):
+        """
+        Applique les couleurs de statut à une ligne spécifique du tableau.
+        Utilise le mapping: Conforme (vert), En attente (bleu/gris), Action requise (orange), Endommagé (rouge)
+        
+        Args:
+            row (int): Index de la ligne dans le tableau
+        """
+        try:
+            if row >= self.table.rowCount() or row < 0:
+                return
+            
+            # Récupérer les headers et créer l'index
+            headers = [self.table.horizontalHeaderItem(col).text() for col in range(self.table.columnCount())]
+            idx = self._idx(headers)
+            
+            # Construire les données de la ligne
+            row_data = []
+            for col in range(self.table.columnCount()):
+                item = self.table.item(row, col)
+                row_data.append(item.text() if item else "")
+            
+            # Calculer le statut et les couleurs
+            status_text, bg_color, fg_color = self._calculate_official_status(row_data, idx)
+            
+            # Appliquer les couleurs à la cellule statut
+            statut_col = idx.get("statut", 7)
+            if statut_col < self.table.columnCount():
+                cell_stat = self.table.item(row, statut_col)
+                if cell_stat:
+                    cell_stat.setBackground(QColor(bg_color))
+                    cell_stat.setForeground(QColor(fg_color))
+                    cell_stat.setText(status_text)
+            
+            # Appliquer les couleurs d'écart si nécessaire
+            ecart_col = idx.get("ecart", self.COL_ECART)
+            if ecart_col < self.table.columnCount():
+                cell_ecart = self.table.item(row, ecart_col)
+                if cell_ecart:
+                    ecart = safe_int(row_data[ecart_col] if ecart_col < len(row_data) else 0, 0)
+                    if ecart != 0:
+                        cell_ecart.setBackground(QColor("#EF4444"))
+                        cell_ecart.setForeground(Qt.white)
+            
+        except Exception as e:
+            print(f"Erreur lors de l'application des couleurs de statut à la ligne {row}: {e}")
+
 
 
 
@@ -13395,9 +13442,32 @@ class MainWindow(QMainWindow):
         return True
 
     def _refresh_table(self):
-        """Rafraîchit le tableau principal"""
+        """Rafraîchit le tableau principal avec préservation de la sélection"""
         try:
+            # Sauvegarder la sélection actuelle (ID de l'envoi sélectionné)
+            selected_envoi_id = None
+            current_row = self.table.currentRow()
+            if current_row >= 0 and current_row < self.table.rowCount():
+                # Récupérer l'ID de l'envoi depuis la colonne cachée (colonne 0)
+                id_item = self.table.item(current_row, 0)
+                if id_item:
+                    selected_envoi_id = id_item.text()
+            
+            # Rafraîchir le contenu du tableau
             self._populate_list()
+            
+            # Re-appliquer les couleurs de statut à toutes les lignes
+            for row in range(self.table.rowCount()):
+                self.apply_status_colors(row)
+            
+            # Restaurer la sélection si possible
+            if selected_envoi_id:
+                for row in range(self.table.rowCount()):
+                    id_item = self.table.item(row, 0)
+                    if id_item and id_item.text() == selected_envoi_id:
+                        self.table.setCurrentCell(row, self.table.currentColumn())
+                        break
+            
             self._refresh_dashboard()
         except Exception as e:
             from logging_config import get_app_logger
@@ -13411,32 +13481,32 @@ class MainWindow(QMainWindow):
         filt = self.filter_statut.currentText()
         mode_sel = self.filter_mode.currentText()
         transp_sel = self.filter_transp.currentText()
-        
+
         filtered_rows = []
-        
+
         for r in rows:
             # Calculer le statut officiel pour le filtrage
             official_status = self._calculate_official_status(r, idx)
             ok = filt == "Tous" or official_status == filt
-            
+
             if ok and term:
                 ok = term in " ".join([str(x) for x in r]).lower()
-            
+
             if ok and mode_sel != "Tous":
                 ok = (
                     str(safe_get_column(r, idx, "mode", "")).strip().lower()
                     == mode_sel.lower()
                 )
-            
+
             if ok and transp_sel != "Tous":
                 ok = (
                     str(safe_get_column(r, idx, "transp", "")).strip().lower()
                     == transp_sel.lower()
                 )
-            
+
             if ok:
                 filtered_rows.append(r)
-        
+
         return filtered_rows
 
 
