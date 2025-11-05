@@ -585,9 +585,10 @@ class LocalRepository:
 
             conn.commit()
 
-
-
-
+            # Log DEBUG pour le flux référence
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.debug("create_envoi: id=%s reference=%r", envoi_id, data.get("reference"))
 
             print(f"[OK] Envoi créé: {envoi_id}")
 
@@ -718,7 +719,8 @@ class LocalRepository:
 
 
 
-            query = "SELECT * FROM envois WHERE deleted_at IS NULL"
+            # Requête avec alias canonique pour la référence  
+            query = "SELECT *, reference AS reference FROM envois WHERE deleted_at IS NULL"
 
 
 
@@ -900,23 +902,19 @@ class LocalRepository:
 
             envois = []
 
-
-
-
+            # Log DEBUG pour le flux référence
+            import logging
+            logger = logging.getLogger(__name__)
 
             for row in rows:
-
-
-
-
-
                 envoi = normalize_row(dict(row))
-
-
-
-
-
                 envois.append(envoi)
+
+            # Log les clés du premier enregistrement (dev-only)
+            if envois:
+                first_row = envois[0]
+                logger.debug("list keys: %s", list(first_row.keys()))
+                logger.debug("reference value in first row: %r", first_row.get("reference", "MISSING"))
 
 
 

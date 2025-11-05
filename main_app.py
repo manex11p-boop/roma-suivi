@@ -2735,17 +2735,23 @@ class FirebaseManager:
 
 
 
+                # Log DEBUG pour le flux référence (première iteration seulement)
+                first_log_done = False
+                
                 for d in self._col("envois").stream():
-
-
-
-
-
                     x = d.to_dict()
 
+                    # Log les clés et valeur référence du premier enregistrement (dev-only)
+                    if not first_log_done:
+                        import logging
+                        logger = logging.getLogger(__name__)
+                        logger.debug("list keys: %s", list(x.keys()))
+                        logger.debug("reference value in first row: %r", x.get("reference", "MISSING"))
+                        first_log_done = True
 
-
-
+                    # Fonction utilitaire temporaire pour normalisation accentuée
+                    def _norm(s): 
+                        return (s or "").strip().lower().replace("é","e").replace("è","e").replace("ê","e")
 
                     rows.append(
 
@@ -2759,7 +2765,7 @@ class FirebaseManager:
                             x.get("type_envoi", ""),
 
 
-                            x.get("reference", ""),
+                            x.get("reference", ""),  # Mapping direct header "Référence" → clé "reference"
 
 
                             x.get("description", ""),
@@ -2841,10 +2847,13 @@ class FirebaseManager:
 
 
         else:
-
-
-
-
+            # Log DEBUG pour le flux référence (local data)
+            if self._local_envois:
+                import logging
+                logger = logging.getLogger(__name__)
+                first_local = self._local_envois[0]
+                logger.debug("local list keys: %s", list(first_local.keys()))
+                logger.debug("local reference value in first row: %r", first_local.get("reference", "MISSING"))
 
             for x in self._local_envois:
 
@@ -11921,7 +11930,7 @@ class MainWindow(QMainWindow):
         """Applique les couleurs de statut sur la ligne du tableau sans jamais faire planter l'UI."""
         import logging
         logger = logging.getLogger(__name__)
-        
+
         try:
             # Garde-fous : vérifier validité de la ligne et du tableau
             if not hasattr(self, 'table') or not self.table:
