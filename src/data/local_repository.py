@@ -712,7 +712,7 @@ class LocalRepository:
 
 
 
-            # [REF-PROBE] Force l'alias canonique avec COALESCE  
+            # [REF-PROBE] Force l'alias canonique avec COALESCE
             query = """SELECT *
                       FROM envois"""
 
@@ -840,7 +840,7 @@ class LocalRepository:
                     logger.debug("[REF-PROBE] No rows returned from query")
             except Exception as e:
                 logger.debug("[REF-PROBE] Test query failed: %s", e)
-            
+
             cursor.execute(query, params)
 
             rows = cursor.fetchall()

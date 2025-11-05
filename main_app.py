@@ -4987,6 +4987,14 @@ class MainWindow(QMainWindow):
     COL_STATUS = 8  # "Statut" column index
     COL_ECART = 11  # "Écart" column index
 
+    # Header to key mapping for reference field
+    HEADER_TO_KEY = {"référence": "reference", "reference": "reference"}
+
+    def key_for_header(self, h: str) -> str:
+        """Map header text to data key, handling accents for 'Référence' field"""
+        h = (h or "").strip().lower().replace("é","e").replace("è","e").replace("ê","e")
+        return self.HEADER_TO_KEY.get(h, h)
+
 
 
 
@@ -12086,6 +12094,8 @@ class MainWindow(QMainWindow):
 
             "mode": H.get("mode", 19),
 
+            "reference": H.get(self.key_for_header("référence"), 2),
+
 
         }
 
@@ -12730,16 +12740,10 @@ class MainWindow(QMainWindow):
 
 
     def _populate_list(self):
-
-
-
-
+        # [REF-PROBE] Tracing UI header mapping
+        self._log_debug(f"[REF-PROBE] header map 'Référence' -> {self.key_for_header('Référence')}")
 
         rows, headers = self._data_layer.get_all_envois()
-
-
-
-
 
         idx = self._idx(headers)
 
@@ -13179,24 +13183,20 @@ class MainWindow(QMainWindow):
 
 
 
-            for j, val in enumerate(r):
+            # Convert row data to dict for mapping
+            row_dict = {headers[k]: r[k] for k in range(len(headers)) if k < len(r)}
 
+            for j, header_text in enumerate(headers):
+                # Use header-to-key mapping for value lookup
+                data_key = self.key_for_header(header_text)
+                value = row_dict.get(data_key, "")
 
+                # Fallback to original value if mapping doesn't exist
+                if not value and j < len(r):
+                    value = r[j]
 
-
-
-                it = QTableWidgetItem(str(val))
-
-
-
-
-
+                it = QTableWidgetItem(str(value))
                 it.setFlags(it.flags() ^ Qt.ItemIsEditable)
-
-
-
-
-
                 self.table.setItem(i, j, it)
 
 
