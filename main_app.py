@@ -11926,43 +11926,78 @@ class MainWindow(QMainWindow):
             row (int): Index de la ligne dans le tableau
         """
         try:
+            # Garde-fous : vérifier validité de la ligne et du tableau
+            if not hasattr(self, 'table') or not self.table:
+                return
             if row >= self.table.rowCount() or row < 0:
                 return
+            if self.table.columnCount() == 0:
+                return
 
-            # Récupérer les headers et créer l'index
-            headers = [self.table.horizontalHeaderItem(col).text() for col in range(self.table.columnCount())]
+            # Récupérer les headers et créer l'index avec protection
+            headers = []
+            for col in range(self.table.columnCount()):
+                header_item = self.table.horizontalHeaderItem(col)
+                headers.append(header_item.text() if header_item else f"Col{col}")
+            
+            if not headers:
+                return
+                
             idx = self._idx(headers)
 
-            # Construire les données de la ligne
+            # Construire les données de la ligne avec garde-fous
             row_data = []
             for col in range(self.table.columnCount()):
                 item = self.table.item(row, col)
-                row_data.append(item.text() if item else "")
+                # Protection contre valeurs None/vides
+                if item and item.text():
+                    row_data.append(str(item.text()).strip())
+                else:
+                    row_data.append("")
+
+            # Garde-fou : vérifier que row_data n'est pas vide
+            if not row_data or all(not cell for cell in row_data):
+                return
 
             # Calculer le statut et les couleurs
             status_text, bg_color, fg_color = self._calculate_official_status(row_data, idx)
 
-            # Appliquer les couleurs à la cellule statut
+            # Appliquer les couleurs à la cellule statut avec garde-fous
             statut_col = idx.get("statut", 7)
-            if statut_col < self.table.columnCount():
+            if statut_col < self.table.columnCount() and statut_col >= 0:
                 cell_stat = self.table.item(row, statut_col)
-                if cell_stat:
-                    cell_stat.setBackground(QColor(bg_color))
-                    cell_stat.setForeground(QColor(fg_color))
-                    cell_stat.setText(status_text)
+                if cell_stat and status_text and bg_color and fg_color:
+                    try:
+                        cell_stat.setBackground(QColor(bg_color))
+                        cell_stat.setForeground(QColor(fg_color))
+                        cell_stat.setText(str(status_text))
+                    except Exception:
+                        # En cas d'erreur de couleur, ne pas planter
+                        pass
 
-            # Appliquer les couleurs d'écart si nécessaire
-            ecart_col = idx.get("ecart", self.COL_ECART)
-            if ecart_col < self.table.columnCount():
+            # Appliquer les couleurs d'écart si nécessaire avec garde-fous
+            ecart_col = idx.get("ecart", getattr(self, 'COL_ECART', -1))
+            if (ecart_col >= 0 and ecart_col < self.table.columnCount() and 
+                ecart_col < len(row_data)):
                 cell_ecart = self.table.item(row, ecart_col)
-                if cell_ecart:
-                    ecart = safe_int(row_data[ecart_col] if ecart_col < len(row_data) else 0, 0)
-                    if ecart != 0:
-                        cell_ecart.setBackground(QColor("#EF4444"))
-                        cell_ecart.setForeground(Qt.white)
+                if cell_ecart and row_data[ecart_col]:
+                    try:
+                        ecart = safe_int(row_data[ecart_col], 0)
+                        if ecart != 0:
+                            cell_ecart.setBackground(QColor("#EF4444"))
+                            cell_ecart.setForeground(Qt.white)
+                    except Exception:
+                        # En cas d'erreur de couleur, ne pas planter
+                        pass
 
         except Exception as e:
-            print(f"Erreur lors de l'application des couleurs de statut à la ligne {row}: {e}")
+            # Log plus détaillé mais sans planter l'UI
+            try:
+                from logging_config import get_app_logger
+                logger = get_app_logger()
+                logger.warning(f"Garde-fou apply_status_colors ligne {row}: {e}")
+            except:
+                pass
 
 
 
@@ -13542,6 +13577,9 @@ class MainWindow(QMainWindow):
     def _refresh_table(self):
         """Rafraîchit le tableau principal avec préservation de la sélection"""
         try:
+            # Garde-fou : vérifier que la table existe
+            if not hasattr(self, 'table') or not self.table:
+                return
             # Sauvegarder la sélection actuelle (ID de l'envoi sélectionné)
             selected_envoi_id = None
             current_row = self.table.currentRow()
@@ -13649,6 +13687,51 @@ class MainWindow(QMainWindow):
     def _period_days(self):
         """Retourne le nombre de jours pour les statistiques de période (défaut: 30 jours)"""
         return 30
+
+    def _show_deletion_error(self, error_msg, envoi_id, envoi_label):
+        """Affiche une erreur de suppression centralisée avec option 'Voir logs'"""
+        from PyQt5.QtWidgets import QPushButton
+        from logging_config import get_app_logger
+        
+        logger = get_app_logger()
+        logger.error(f"Erreur suppression envoi {envoi_id} ({envoi_label}): {error_msg}")
+        
+        msgBox = QMessageBox(self)
+        msgBox.setIcon(QMessageBox.Critical)
+        msgBox.setWindowTitle("Erreur de suppression")
+        msgBox.setText(f"Impossible de supprimer l'envoi {envoi_label}")
+        msgBox.setDetailedText(f"Détails techniques:\nID: {envoi_id}\nErreur: {error_msg}")
+        
+        # Bouton par défaut
+        msgBox.addButton(QMessageBox.Ok)
+        
+        # Bouton "Voir logs" 
+        view_logs_btn = msgBox.addButton("Voir les logs", QMessageBox.ActionRole)
+        
+        msgBox.exec_()
+        
+        # Si l'utilisateur clique sur "Voir logs", ouvrir le fichier de log
+        if msgBox.clickedButton() == view_logs_btn:
+            self._open_log_file()
+    
+    def _open_log_file(self):
+        """Ouvre le fichier de logs dans l'explorateur"""
+        import os
+        import subprocess
+        from pathlib import Path
+        
+        try:
+            # Chemin vers le fichier de logs
+            log_file = Path("logs") / "app.log"
+            if log_file.exists():
+                if os.name == 'nt':  # Windows
+                    subprocess.run(['notepad.exe', str(log_file)])
+                else:  # Unix/Mac
+                    subprocess.run(['open', str(log_file)] if sys.platform == 'darwin' else ['xdg-open', str(log_file)])
+            else:
+                QMessageBox.information(self, "Logs", f"Fichier de logs non trouvé: {log_file}")
+        except Exception as e:
+            QMessageBox.warning(self, "Erreur", f"Impossible d'ouvrir les logs: {e}")
 
     def _delete_envoi(self):
 
@@ -13839,17 +13922,8 @@ class MainWindow(QMainWindow):
         # Utilisation de la nouvelle méthode sécurisée delete_envoi_safe
         success, error = self._data_layer.delete_envoi_safe(envoi_id, soft=True)
 
-
-
-
-
-        if not ok:
-
-
-
-
-
-            QMessageBox.critical(self, "Erreur", f"Suppression impossible: {error}")
+        if not success:
+            self._show_deletion_error(error, envoi_id, label)
 
 
 
@@ -15338,18 +15412,35 @@ class MainWindow(QMainWindow):
 
 
     def _refresh_stats(self):
+        """Rafraîchit les statistiques avec garde-fous contre les données vides"""
+        try:
+            # Garde-fou : vérifier l'existence de la couche de données
+            if not hasattr(self, '_data_layer') or not self._data_layer:
+                return
+            
+            # Garde-fou : protéger l'appel get_all_envois et vérifier les données
+            try:
+                rows, headers = self._data_layer.get_all_envois()
+            except Exception as e:
+                logger.error(f"Erreur lors de la récupération des données: {e}")
+                return
+            
+            # Garde-fou : vérifier que nous avons des données valides
+            if not rows or not headers:
+                # Réinitialiser les statistiques à zéro en cas de données vides
+                self.tV.setText("0")
+                self.eV.setText("0") 
+                self.cV.setText("0")
+                self.aV.setText("0")
+                self.lV.setText("0")
+                return
 
-
-
-
-
-        rows, headers = self._data_layer.get_all_envois()
-
-
-
-
-
-        idx = self._idx(headers)
+        # Garde-fou : protéger le mapping des colonnes
+        try:
+            idx = self._idx(headers)
+        except Exception as e:
+            logger.error(f"Erreur lors du mapping des colonnes: {e}")
+            return
 
 
 
