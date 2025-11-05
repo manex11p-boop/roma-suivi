@@ -451,7 +451,7 @@ class LocalRepository:
                 "statut": data.get("statut", "En préparation"),
 
 
-                "type": data.get("type", ""),
+                "type": data.get("type", data.get("type_envoi", "")),
 
 
                 "reference": data.get("reference", ""),
@@ -1415,11 +1415,11 @@ class LocalRepository:
     def delete_envoi_safe(self, envoi_id: str, *, soft=True) -> tuple[bool, str|None]:
         """
         Supprime un envoi de manière sécurisée.
-        
+
         Args:
             envoi_id: ID de l'envoi à supprimer
             soft: True pour soft delete (deleted_at), False pour hard delete
-            
+
         Returns:
             (success: bool, error_message: str|None)
             - (True, None): Succès complet
@@ -1427,27 +1427,27 @@ class LocalRepository:
         """
         if not envoi_id or not isinstance(envoi_id, str):
             return False, "ID d'envoi invalide ou vide"
-        
+
         # Vérifier si l'envoi existe d'abord
         conn = None
         cursor = None
-        
+
         try:
             conn = self._get_connection()
             cursor = conn.cursor()
-            
+
             # Vérifier existence
             cursor.execute("SELECT id FROM envois WHERE id = ? AND (deleted_at IS NULL OR deleted_at = 0)", (envoi_id,))
             if not cursor.fetchone():
                 return False, f"Envoi {envoi_id} non trouvé ou déjà supprimé"
-            
+
             if soft:
                 # Tenter soft delete d'abord
                 try:
                     # Vérifier si colonne deleted_at existe
                     cursor.execute("PRAGMA table_info(envois)")
                     columns = [row[1] for row in cursor.fetchall()]
-                    
+
                     if 'deleted_at' in columns:
                         # Soft delete avec deleted_at
                         cursor.execute(
@@ -1461,29 +1461,29 @@ class LocalRepository:
                         print(f"[WARN] Colonne deleted_at absente, fallback vers hard delete")
                         # Fallback vers hard delete si pas de colonne deleted_at
                         soft = False
-                        
+
                 except sqlite3.Error as e:
                     print(f"[ERROR] Soft delete échoué: {e}")
                     # Fallback vers hard delete
                     soft = False
-            
+
             if not soft:
                 # Hard delete physique
                 cursor.execute("DELETE FROM envois WHERE id = ?", (envoi_id,))
                 rows_affected = cursor.rowcount
-                
+
                 if rows_affected > 0:
                     conn.commit()
                     print(f"[OK] Hard delete réussi pour envoi {envoi_id}")
                     return True, None
                 else:
                     return False, f"Aucun envoi supprimé avec l'ID: {envoi_id}"
-                    
+
         except sqlite3.IntegrityError as e:
             if conn:
                 conn.rollback()
             return False, f"Contrainte de base de données violée: {str(e)}"
-            
+
         except sqlite3.OperationalError as e:
             if conn:
                 conn.rollback()
@@ -1491,12 +1491,12 @@ class LocalRepository:
                 return False, "Base de données temporairement verrouillée"
             else:
                 return False, f"Erreur opérationnelle de base de données: {str(e)}"
-                
+
         except Exception as e:
             if conn:
                 conn.rollback()
             return False, f"Erreur technique lors de la suppression: {str(e)}"
-            
+
         finally:
             # Nettoyage sécurisé des ressources
             if cursor:
