@@ -374,6 +374,7 @@ from datastore_sqlite import get_db_connection, ensure_envois_schema
 
 
 from src.data.local_repository import LocalRepository
+from src.config import db_file
 
 
 
@@ -5198,7 +5199,8 @@ class MainWindow(QMainWindow):
 
 
 
-                    self.repo = LocalRepository()
+                    # Use centralized DB path from config
+                    self.repo = LocalRepository(str(db_file()))
 
 
 
