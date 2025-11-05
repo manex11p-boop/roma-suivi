@@ -1215,6 +1215,40 @@ def _parse_dt(s):
 
 
 
+def _parse_date_safe(raw):
+    """Parse une date de manière sécurisée sans lever d'exception."""
+    if not raw:
+        return None
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return None
+        # essaie ISO d'abord
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d", "%d-%m-%Y"):
+            try:
+                return datetime.strptime(raw, fmt).date()
+            except ValueError:
+                pass
+    return None
+
+
+def _week_key_safe(raw, *, fallback_today=False):
+    """Calcule une clé de semaine de manière sécurisée."""
+    d = _parse_date_safe(raw)
+    if d is None and fallback_today:
+        d = date.today()
+    if d is None:
+        return None  # signale "à ignorer"
+    # Python 3.8+: isocalendar() -> namedtuple(year, week, weekday) ou tuple
+    iso = d.isocalendar()
+    year = getattr(iso, "year", iso[0])
+    week = getattr(iso, "week", iso[1])
+    return (year, week)
+
 
 def is_overdue(date_envoi_str, date_prev_str):
 
@@ -13543,7 +13577,7 @@ class MainWindow(QMainWindow):
         try:
             from logging_config import get_app_logger
             logger = get_app_logger()
-            
+
             # Rafraîchir le contenu du tableau
             self._populate_list()
 
@@ -13563,16 +13597,16 @@ class MainWindow(QMainWindow):
                         selection_restored = True
                         logger.info(f"Sélection restaurée pour envoi {target_envoi_id} à la ligne {row}")
                         break
-            
+
             if not selection_restored and target_envoi_id:
                 logger.warning(f"Impossible de restaurer la sélection pour l'envoi {target_envoi_id}")
 
             self._refresh_dashboard()
-            
+
         except Exception as e:
             from logging_config import get_app_logger, log_exception_with_context
             logger = get_app_logger()
-            log_exception_with_context(logger, e, "refresh_table_with_selection", 
+            log_exception_with_context(logger, e, "refresh_table_with_selection",
                                      {"target_envoi_id": target_envoi_id})
             # Fallback vers rafraîchissement simple
             self._refresh_table()
@@ -13802,7 +13836,8 @@ class MainWindow(QMainWindow):
 
 
 
-        ok, err = self._data_layer.delete_envoi(envoi_id)
+        # Utilisation de la nouvelle méthode sécurisée delete_envoi_safe
+        success, error = self._data_layer.delete_envoi_safe(envoi_id, soft=True)
 
 
 
@@ -13814,7 +13849,7 @@ class MainWindow(QMainWindow):
 
 
 
-            QMessageBox.critical(self, "Erreur", f"Suppression impossible: {err}")
+            QMessageBox.critical(self, "Erreur", f"Suppression impossible: {error}")
 
 
 
