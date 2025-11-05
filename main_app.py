@@ -11918,13 +11918,10 @@ class MainWindow(QMainWindow):
             return "En attente", "#FF9506", "#FFFFFF"
 
     def apply_status_colors(self, row):
-        """
-        Applique les couleurs de statut à une ligne spécifique du tableau.
-        Utilise le mapping: Conforme (vert), En attente (bleu/gris), Action requise (orange), Endommagé (rouge)
-
-        Args:
-            row (int): Index de la ligne dans le tableau
-        """
+        """Applique les couleurs de statut sur la ligne du tableau sans jamais faire planter l'UI."""
+        import logging
+        logger = logging.getLogger(__name__)
+        
         try:
             # Garde-fous : vérifier validité de la ligne et du tableau
             if not hasattr(self, 'table') or not self.table:
@@ -11939,65 +11936,78 @@ class MainWindow(QMainWindow):
             for col in range(self.table.columnCount()):
                 header_item = self.table.horizontalHeaderItem(col)
                 headers.append(header_item.text() if header_item else f"Col{col}")
-            
+
             if not headers:
                 return
-                
-            idx = self._idx(headers)
 
-            # Construire les données de la ligne avec garde-fous
-            row_data = []
-            for col in range(self.table.columnCount()):
-                item = self.table.item(row, col)
-                # Protection contre valeurs None/vides
-                if item and item.text():
-                    row_data.append(str(item.text()).strip())
-                else:
-                    row_data.append("")
-
-            # Garde-fou : vérifier que row_data n'est pas vide
-            if not row_data or all(not cell for cell in row_data):
+            # Récupération sécurisée des cellules nécessaires
+            try:
+                idx = self._idx(headers)
+                statut_col = idx.get("statut", 7)
+                ecart_col = idx.get("ecart", getattr(self, 'COL_ECART', -1))
+            except Exception:
                 return
 
-            # Calculer le statut et les couleurs
-            status_text, bg_color, fg_color = self._calculate_official_status(row_data, idx)
-
-            # Appliquer les couleurs à la cellule statut avec garde-fous
-            statut_col = idx.get("statut", 7)
+            # Récupération de la cellule statut
+            cell_statut = None
             if statut_col < self.table.columnCount() and statut_col >= 0:
-                cell_stat = self.table.item(row, statut_col)
-                if cell_stat and status_text and bg_color and fg_color:
-                    try:
-                        cell_stat.setBackground(QColor(bg_color))
-                        cell_stat.setForeground(QColor(fg_color))
-                        cell_stat.setText(str(status_text))
-                    except Exception:
-                        # En cas d'erreur de couleur, ne pas planter
-                        pass
+                cell_statut = self.table.item(row, statut_col)
 
-            # Appliquer les couleurs d'écart si nécessaire avec garde-fous
-            ecart_col = idx.get("ecart", getattr(self, 'COL_ECART', -1))
-            if (ecart_col >= 0 and ecart_col < self.table.columnCount() and 
-                ecart_col < len(row_data)):
+            # Récupération de la cellule écart
+            cell_ecart = None
+            if ecart_col >= 0 and ecart_col < self.table.columnCount():
                 cell_ecart = self.table.item(row, ecart_col)
-                if cell_ecart and row_data[ecart_col]:
-                    try:
-                        ecart = safe_int(row_data[ecart_col], 0)
-                        if ecart != 0:
+
+            # Application des couleurs de statut
+            if cell_statut:
+                statut_val = cell_statut.text().strip() if cell_statut.text() else ""
+
+                # Fonction helper pour créer les brushes
+                def brush(rgb):
+                    from PyQt5.QtGui import QBrush, QColor
+                    return QBrush(QColor(*rgb))
+
+                try:
+                    if statut_val == "Conforme":
+                        cell_statut.setBackground(brush((198, 239, 206)))
+                        cell_statut.setForeground(QBrush(Qt.black))
+                    elif statut_val == "En attente":
+                        cell_statut.setBackground(brush((221, 235, 247)))
+                        cell_statut.setForeground(QBrush(Qt.black))
+                    elif statut_val == "Action requise":
+                        cell_statut.setBackground(brush((255, 235, 156)))
+                        cell_statut.setForeground(QBrush(Qt.black))
+                    elif statut_val == "Endommagé":
+                        cell_statut.setBackground(brush((255, 199, 206)))
+                        cell_statut.setForeground(QBrush(Qt.black))
+                    else:
+                        # neutre - effacer couleurs
+                        cell_statut.setBackground(QBrush())
+                        cell_statut.setForeground(QBrush())
+                except Exception:
+                    # En cas d'erreur de couleur, ne pas planter
+                    pass
+
+            # Style pour la cellule écart (optionnel)
+            if cell_ecart:
+                try:
+                    ecart_text = cell_ecart.text().strip() if cell_ecart.text() else ""
+                    if ecart_text:
+                        ecart_val = safe_int(ecart_text, 0)
+                        if ecart_val != 0:
+                            from PyQt5.QtGui import QBrush, QColor
                             cell_ecart.setBackground(QColor("#EF4444"))
-                            cell_ecart.setForeground(Qt.white)
-                    except Exception:
-                        # En cas d'erreur de couleur, ne pas planter
-                        pass
+                            cell_ecart.setForeground(QBrush(Qt.white))
+                except Exception:
+                    # En cas d'erreur de couleur, ne pas planter
+                    pass
 
         except Exception as e:
-            # Log plus détaillé mais sans planter l'UI
-            try:
-                from logging_config import get_app_logger
-                logger = get_app_logger()
-                logger.warning(f"Garde-fou apply_status_colors ligne {row}: {e}")
-            except:
-                pass
+            # Ne jamais faire planter l'UI pour une coloration
+            if logger:
+                logger.warning("apply_status_colors: %s", e, exc_info=True)
+            else:
+                print("apply_status_colors warning:", e)
 
 
 
@@ -13692,34 +13702,34 @@ class MainWindow(QMainWindow):
         """Affiche une erreur de suppression centralisée avec option 'Voir logs'"""
         from PyQt5.QtWidgets import QPushButton
         from logging_config import get_app_logger
-        
+
         logger = get_app_logger()
         logger.error(f"Erreur suppression envoi {envoi_id} ({envoi_label}): {error_msg}")
-        
+
         msgBox = QMessageBox(self)
         msgBox.setIcon(QMessageBox.Critical)
         msgBox.setWindowTitle("Erreur de suppression")
         msgBox.setText(f"Impossible de supprimer l'envoi {envoi_label}")
         msgBox.setDetailedText(f"Détails techniques:\nID: {envoi_id}\nErreur: {error_msg}")
-        
+
         # Bouton par défaut
         msgBox.addButton(QMessageBox.Ok)
-        
-        # Bouton "Voir logs" 
+
+        # Bouton "Voir logs"
         view_logs_btn = msgBox.addButton("Voir les logs", QMessageBox.ActionRole)
-        
+
         msgBox.exec_()
-        
+
         # Si l'utilisateur clique sur "Voir logs", ouvrir le fichier de log
         if msgBox.clickedButton() == view_logs_btn:
             self._open_log_file()
-    
+
     def _open_log_file(self):
         """Ouvre le fichier de logs dans l'explorateur"""
         import os
         import subprocess
         from pathlib import Path
-        
+
         try:
             # Chemin vers le fichier de logs
             log_file = Path("logs") / "app.log"
@@ -15417,27 +15427,30 @@ class MainWindow(QMainWindow):
             # Garde-fou : vérifier l'existence de la couche de données
             if not hasattr(self, '_data_layer') or not self._data_layer:
                 return
-            
+
             # Garde-fou : protéger l'appel get_all_envois et vérifier les données
             try:
                 rows, headers = self._data_layer.get_all_envois()
             except Exception as e:
                 logger.error(f"Erreur lors de la récupération des données: {e}")
                 return
-            
+
             # Garde-fou : vérifier que nous avons des données valides
             if not rows or not headers:
                 # Réinitialiser les statistiques à zéro en cas de données vides
                 self.tV.setText("0")
-                self.eV.setText("0") 
+                self.eV.setText("0")
                 self.cV.setText("0")
                 self.aV.setText("0")
                 self.lV.setText("0")
                 return
 
-        # Garde-fou : protéger le mapping des colonnes
-        try:
-            idx = self._idx(headers)
+            # Garde-fou : protéger le mapping des colonnes
+            try:
+                idx = self._idx(headers)
+            except Exception as e:
+                logger.error(f"Erreur lors du mapping des colonnes: {e}")
+                return
         except Exception as e:
             logger.error(f"Erreur lors du mapping des colonnes: {e}")
             return
