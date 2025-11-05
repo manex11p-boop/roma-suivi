@@ -2752,7 +2752,7 @@ class FirebaseManager:
                     # Fonction utilitaire temporaire pour normalisation accentuée
                     def _norm(s):
                         return (s or "").strip().lower().replace("é","e").replace("è","e").replace("ê","e")
-                    
+
                     # [REF-PROBE] Mapping robuste d'en-tête
                     def _key_for_header(h: str) -> str:
                         h = (h or "").strip().lower().replace("é","e").replace("è","e").replace("ê","e")
@@ -2943,8 +2943,8 @@ class FirebaseManager:
 
 
                 )
-                
-                # Log REF-PROBE: valeur dans la grille 
+
+                # Log REF-PROBE: valeur dans la grille
                 self._log_debug(f"REF-PROBE grid_value: id={rows[-1][0]}, reference='{rows[-1][2]}'")
 
 
@@ -11200,7 +11200,7 @@ class MainWindow(QMainWindow):
 
 
             reference = self.in_reference.text().strip()
-            
+
             # [REF-PROBE] Traçage form reference
             ref_val = self.in_reference.text().strip() if hasattr(self, "in_reference") else None
             self._log_debug(f"[REF-PROBE] form reference = {ref_val!r}")

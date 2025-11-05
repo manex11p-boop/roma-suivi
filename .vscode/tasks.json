@@ -1,422 +1,431 @@
 {
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "label": "Run Suivi (main)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-m",
-        "src.main"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Backup: snapshot complet",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "backup_project.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Backup: vérifier (crée + contrôle)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/verify_backup_local.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Backup: vérifier le dernier snapshot",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "tools/verify_backup.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Archives: compter",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/check_archives.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Archives: exécuter archivage (maintenant)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-c",
-        "from src.tools.auto_archiver import run_auto_archive; import json; print(json.dumps(run_auto_archive(False), indent=2))"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Archives: purge rétroactive (supprimer de l'app ce qui est déjà en archives)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/cleanup_archived_from_active.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Archives: créer 3 tests + archiver",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/make_test_archives.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Test UI: Archives",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-m",
-        "src.ui.demo_table"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Sync: diagnostiquer (schéma + différences)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/sync_diagnose.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Sync: pousser unsynced -> Supabase",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/sync_push_unsynced.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Supabase: Vider envois (RESET)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/supabase_wipe.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "env": {
-          "CONFIRM_SUPABASE_WIPE": "yes"
-        }
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Sync: pousser TOUT local -> Supabase",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/sync_push_all.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Sync: pousser ARCHIVES locales -> Supabase",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/sync_push_archives.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Sync: run once (push+pull)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-c",
-        "from src.sync.online_sync import OnlineSync; s=OnlineSync(); print(s.run_once())"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "SQLite: activer offline-first (colonnes + triggers)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/migrate_sqlite_sync.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Sync: test envois_vue (pull/push)",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/sync_smoke.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "migrate:reception",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/migrate_reception_fields.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "migrate:reception",
-      "type": "shell",
-      "command": "C:/Users/manex/OneDrive/Bureau/SUIVI/SUIVI_clean/.venv/Scripts/python.exe",
-      "args": [
-        "scripts/migrate_reception_fields.py"
-      ],
-      "group": "build"
-    },
-    {
-      "label": "test:unit",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-m",
-        "pytest",
-        "-q",
-        "tests/"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "test",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": true,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Migrate Reception",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/migrate_reception_fields.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": [],
-      "detail": "Migrate reception fields in the database schema"
-    },
-    {
-      "label": "Run App",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-m",
-        "src.main"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": true,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": [],
-      "detail": "Run the main ROMA Suivi application"
-    },
-    {
-      "label": "Run Tests",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "-m",
-        "pytest",
-        "-q"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "test",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": true,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": [
-        {
-          "pattern": [
-            {
-              "regexp": "^(.*):(\\d+):(\\d+):\\s+(warning|error):\\s+(.*)$",
-              "file": 1,
-              "line": 2,
-              "column": 3,
-              "severity": 4,
-              "message": 5
-            }
-          ]
-        }
-      ],
-      "detail": "Run all tests with pytest in quiet mode"
-    },
-    {
-      "label": "Dev Bootstrap",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/dev_bootstrap.py"
-      ],
-      "group": {
-        "kind": "build",
-        "isDefault": false
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "detail": "Complete development bootstrap: migrate → test → launch app"
-    },
-    {
-      "label": "Rollback to last good",
-      "type": "shell",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-Command",
-        "Write-Host '🚨 ROLLBACK D''URGENCE EN COURS...' -ForegroundColor Red; Write-Host 'Étape 1/3: Sauvegarde des modifications en cours...' -ForegroundColor Yellow; git stash -u; if($LASTEXITCODE -eq 0) { Write-Host '✅ Modifications sauvegardées dans le stash' -ForegroundColor Green } else { Write-Host '⚠️ Aucune modification à sauvegarder' -ForegroundColor Yellow }; Write-Host 'Étape 2/3: Reset vers dernier état stable (pre-self-healing)...' -ForegroundColor Yellow; git reset --hard pre-self-healing; if($LASTEXITCODE -eq 0) { Write-Host '✅ Reset terminé avec succès' -ForegroundColor Green } else { Write-Host '❌ Erreur lors du reset!' -ForegroundColor Red; exit 1 }; Write-Host 'Étape 3/3: Vérification du démarrage...' -ForegroundColor Yellow; & ${config:python.defaultInterpreterPath} -c 'import sys; sys.path.insert(0, \"src\"); from main import main; print(\"✅ Application prête\")'; if($LASTEXITCODE -eq 0) { Write-Host '✅ ROLLBACK RÉUSSI - Application fonctionnelle' -ForegroundColor Green; Write-Host '' -ForegroundColor White; Write-Host '📋 POUR RESTAURER VOS MODIFICATIONS:' -ForegroundColor Cyan; Write-Host 'git stash list        # Voir les stash disponibles' -ForegroundColor White; Write-Host 'git stash pop         # Restaurer le dernier stash' -ForegroundColor White; Write-Host 'git stash apply       # Appliquer sans supprimer du stash' -ForegroundColor White } else { Write-Host '❌ ROLLBACK ÉCHOUÉ - Consultez les logs' -ForegroundColor Red }"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "new",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": [],
-      "detail": "🚨 Emergency rollback to last known good state (pre-self-healing tag)"
-    },
-    {
-      "label": "Data Warnings",
-      "type": "shell",
-      "command": "${config:python.defaultInterpreterPath}",
-      "args": [
-        "scripts/fix_null_dates.py"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": "build",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared",
-        "showReuseMessage": true,
-        "clear": false
-      },
-      "problemMatcher": [],
-      "detail": "Vérifie et corrige les données: ajoute deleted_at, log les références NULL"
-    }
-  ]
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run Suivi (main)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-m",
+				"src.main"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Backup: snapshot complet",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"backup_project.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Backup: vérifier (crée + contrôle)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/verify_backup_local.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Backup: vérifier le dernier snapshot",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"tools/verify_backup.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Archives: compter",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/check_archives.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Archives: exécuter archivage (maintenant)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-c",
+				"from src.tools.auto_archiver import run_auto_archive; import json; print(json.dumps(run_auto_archive(False), indent=2))"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Archives: purge rétroactive (supprimer de l'app ce qui est déjà en archives)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/cleanup_archived_from_active.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Archives: créer 3 tests + archiver",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/make_test_archives.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Test UI: Archives",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-m",
+				"src.ui.demo_table"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Sync: diagnostiquer (schéma + différences)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/sync_diagnose.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Sync: pousser unsynced -> Supabase",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/sync_push_unsynced.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Supabase: Vider envois (RESET)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/supabase_wipe.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"CONFIRM_SUPABASE_WIPE": "yes"
+				}
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Sync: pousser TOUT local -> Supabase",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/sync_push_all.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Sync: pousser ARCHIVES locales -> Supabase",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/sync_push_archives.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Sync: run once (push+pull)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-c",
+				"from src.sync.online_sync import OnlineSync; s=OnlineSync(); print(s.run_once())"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "SQLite: activer offline-first (colonnes + triggers)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/migrate_sqlite_sync.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Sync: test envois_vue (pull/push)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/sync_smoke.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "migrate:reception",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/migrate_reception_fields.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "migrate:reception",
+			"type": "shell",
+			"command": "C:/Users/manex/OneDrive/Bureau/SUIVI/SUIVI_clean/.venv/Scripts/python.exe",
+			"args": [
+				"scripts/migrate_reception_fields.py"
+			],
+			"group": "build"
+		},
+		{
+			"label": "test:unit",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-m",
+				"pytest",
+				"-q",
+				"tests/"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "test",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": true,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Migrate Reception",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/migrate_reception_fields.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": [],
+			"detail": "Migrate reception fields in the database schema"
+		},
+		{
+			"label": "Run App",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-m",
+				"src.main"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": true,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": [],
+			"detail": "Run the main ROMA Suivi application"
+		},
+		{
+			"label": "Run Tests",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-m",
+				"pytest",
+				"-q"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "test",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": true,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": [
+				{
+					"pattern": [
+						{
+							"regexp": "^(.*):(\\d+):(\\d+):\\s+(warning|error):\\s+(.*)$",
+							"file": 1,
+							"line": 2,
+							"column": 3,
+							"severity": 4,
+							"message": 5
+						}
+					]
+				}
+			],
+			"detail": "Run all tests with pytest in quiet mode"
+		},
+		{
+			"label": "Dev Bootstrap",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/dev_bootstrap.py"
+			],
+			"group": {
+				"kind": "build",
+				"isDefault": false
+			},
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"detail": "Complete development bootstrap: migrate → test → launch app"
+		},
+		{
+			"label": "Rollback to last good",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Write-Host '🚨 ROLLBACK D''URGENCE EN COURS...' -ForegroundColor Red; Write-Host 'Étape 1/3: Sauvegarde des modifications en cours...' -ForegroundColor Yellow; git stash -u; if($LASTEXITCODE -eq 0) { Write-Host '✅ Modifications sauvegardées dans le stash' -ForegroundColor Green } else { Write-Host '⚠️ Aucune modification à sauvegarder' -ForegroundColor Yellow }; Write-Host 'Étape 2/3: Reset vers dernier état stable (pre-self-healing)...' -ForegroundColor Yellow; git reset --hard pre-self-healing; if($LASTEXITCODE -eq 0) { Write-Host '✅ Reset terminé avec succès' -ForegroundColor Green } else { Write-Host '❌ Erreur lors du reset!' -ForegroundColor Red; exit 1 }; Write-Host 'Étape 3/3: Vérification du démarrage...' -ForegroundColor Yellow; & ${config:python.defaultInterpreterPath} -c 'import sys; sys.path.insert(0, \"src\"); from main import main; print(\"✅ Application prête\")'; if($LASTEXITCODE -eq 0) { Write-Host '✅ ROLLBACK RÉUSSI - Application fonctionnelle' -ForegroundColor Green; Write-Host '' -ForegroundColor White; Write-Host '📋 POUR RESTAURER VOS MODIFICATIONS:' -ForegroundColor Cyan; Write-Host 'git stash list        # Voir les stash disponibles' -ForegroundColor White; Write-Host 'git stash pop         # Restaurer le dernier stash' -ForegroundColor White; Write-Host 'git stash apply       # Appliquer sans supprimer du stash' -ForegroundColor White } else { Write-Host '❌ ROLLBACK ÉCHOUÉ - Consultez les logs' -ForegroundColor Red }"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "new",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": [],
+			"detail": "🚨 Emergency rollback to last known good state (pre-self-healing tag)"
+		},
+		{
+			"label": "Data Warnings",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/fix_null_dates.py"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}"
+			},
+			"group": "build",
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared",
+				"showReuseMessage": true,
+				"clear": false
+			},
+			"problemMatcher": [],
+			"detail": "Vérifie et corrige les données: ajoute deleted_at, log les références NULL"
+		},
+		{
+			"label": "Test REF-PROBE Tracing",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"test_ref_probe_simple.py"
+			],
+			"group": "test"
+		}
+	]
 }

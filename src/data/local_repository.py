@@ -442,16 +442,10 @@ class LocalRepository:
                 "id": envoi_id,
 
 
-                "ref": data.get("ref", ""),
-
-
-                "client": data.get("client", ""),
-
-
                 "statut": data.get("statut", "En préparation"),
 
 
-                "type": data.get("type", data.get("type_envoi", "")),
+                "type_envoi": data.get("type_envoi", data.get("type", "")),
 
 
                 "reference": data.get("reference", ""),
@@ -472,10 +466,10 @@ class LocalRepository:
                 "date_envoi": data.get("date_envoi", ""),
 
 
-                "qte_prevue": data.get("qte_prevue", 0),
+                "quantite_prevue": data.get("quantite_prevue", data.get("qte_prevue", 0)),
 
 
-                "quantite_recue": data.get("quantite_recue", data.get("qte_recue", 0)),  # Support des deux noms
+                "qte_recue": data.get("qte_recue", data.get("quantite_recue", 0)),  # Utilise qte_recue (colonne 9)
 
 
                 "ecart": data.get("ecart", 0),
@@ -487,16 +481,16 @@ class LocalRepository:
                 "date_reception": data.get("date_reception", ""),
 
 
-                "commentaire_reception": data.get(
+                "commentaire_recep": data.get(
 
 
-                    "commentaire_reception", data.get("commentaire_recp", "")
+                    "commentaire_recep", data.get("commentaire_reception", "")
 
 
-                ),  # Support des deux noms
+                ),  # Utilise commentaire_recep (colonne 13)
 
 
-                "etat_reception": data.get("etat_reception", ""),
+                "etat_recep": data.get("etat_recep", data.get("etat_reception", "")),  # Utilise etat_recep (colonne 14)
 
 
                 "date_prevue": data.get("date_prevue", ""),
@@ -514,19 +508,7 @@ class LocalRepository:
                 "cout_transport": data.get("cout_transport", 0),
 
 
-                "created_at": now_timestamp,
-
-
                 "updated_at": now_timestamp,
-
-
-                "synced": 0,
-
-
-                "deleted_at": None,
-
-
-                "device_id": data.get("device_id", "local"),
 
 
             }
@@ -577,11 +559,11 @@ class LocalRepository:
 
 
 
-            # [REF-PROBE] Traçage payload avant INSERT  
+            # [REF-PROBE] Traçage payload avant INSERT
             import logging
             logger = logging.getLogger(__name__)
             logger.debug("[REF-PROBE] payload(reference)=%r", data.get("reference"))
-            
+
             cursor.execute(query, insert_data)
 
 
@@ -730,10 +712,9 @@ class LocalRepository:
 
 
 
-            # [REF-PROBE] Force l'alias canonique avec COALESCE
-            query = """SELECT *, 
-                      COALESCE(reference, ref, reference_no) AS reference 
-                      FROM envois WHERE deleted_at IS NULL"""
+            # [REF-PROBE] Force l'alias canonique avec COALESCE  
+            query = """SELECT *
+                      FROM envois"""
 
 
 
@@ -839,22 +820,37 @@ class LocalRepository:
 
 
 
-            query += " ORDER BY created_at DESC"
+            query += " ORDER BY updated_at DESC"
 
 
 
 
 
+            # Test interne rapide : exécuter la requête et montrer la 1re ligne
+            import logging
+            logger = logging.getLogger(__name__)
+            try:
+                test_cursor = conn.cursor()
+                test_cursor.execute(f"{query} LIMIT 1", params)
+                first_row = test_cursor.fetchone()
+                if first_row:
+                    row_dict = dict(first_row) if hasattr(first_row, 'keys') else dict(zip([d[0] for d in test_cursor.description], first_row))
+                    logger.debug("[REF-PROBE] First row from query: %s", row_dict)
+                else:
+                    logger.debug("[REF-PROBE] No rows returned from query")
+            except Exception as e:
+                logger.debug("[REF-PROBE] Test query failed: %s", e)
+            
             cursor.execute(query, params)
 
             rows = cursor.fetchall()
-            
+
             # [REF-PROBE] Log après fetch
             import logging
             logger = logging.getLogger(__name__)
             logger.debug("[REF-PROBE] list first keys=%s", list(rows[0].keys()) if rows else [])
             if rows:
-                logger.debug("[REF-PROBE] list first reference=%r", rows[0].get("reference"))
+                logger.debug("[REF-PROBE] list first reference=%r", rows[0]["reference"] if "reference" in rows[0].keys() else "MISSING")
 
 
 
