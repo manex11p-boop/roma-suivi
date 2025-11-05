@@ -395,6 +395,28 @@
       },
       "problemMatcher": [],
       "detail": "🚨 Emergency rollback to last known good state (pre-self-healing tag)"
+    },
+    {
+      "label": "Data Warnings",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath}",
+      "args": [
+        "scripts/fix_null_dates.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "shared",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "problemMatcher": [],
+      "detail": "Vérifie et corrige les données: ajoute deleted_at, log les références NULL"
     }
   ]
 }
