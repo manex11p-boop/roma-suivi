@@ -1,0 +1,25 @@
+# ✳️ SV CODE COMMAND — Health Check (Statuts & Couleurs)
+
+## ⚙️ ROLE & CONTEXT
+Agent : SV Code (Admin)
+Mode : AI-Driven Development
+Objectif : Auditer la cohérence du projet (statuts/couleurs/DB)
+
+---
+
+## 🔖 TASKS / ACTIONS
+1️⃣ Chercher toute occurrence de "Livré" ou autres statuts non autorisés.
+2️⃣ Chercher assignations directes `statut = "Conforme"` hors ADMIN.
+3️⃣ Vérifier que refresh/reception appellent StatusService.calculate().
+4️⃣ Vérifier la coloration Qt par Roles sur la colonne Statut.
+5️⃣ Lister les écarts et proposer un patch automatique.
+
+---
+
+## 🧰 COMMANDS TO RUN
+SV CODE : exécuter l’audit, afficher un rapport synthétique, puis proposer les diffs correctifs.
+
+---
+
+## ✅ SUCCESS CRITERIA
+- Rapport propre (0 infractions) ou patchs appliqués.

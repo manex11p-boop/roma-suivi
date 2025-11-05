@@ -19,7 +19,7 @@ Si l'application ne démarre plus ou présente des dysfonctionnements critiques,
 git stash -u
 
 # 2. Revenir à l'état stable confirmé
-git reset --hard pre-self-healing  
+git reset --hard pre-self-healing
 
 # 3. Tester le démarrage
 python -m src.main
@@ -28,7 +28,7 @@ python -m src.main
 ## 📊 Point de Rollback
 
 - **Tag :** `pre-self-healing`
-- **Commit :** `75634f0a` 
+- **Commit :** `75634f0a`
 - **État :** ✅ Fonctionnel confirmé (2025-11-04)
 - **Fonctionnalités :** Flux de réception robuste + DataLayer sécurisée
 
@@ -54,7 +54,7 @@ git stash apply stash@{0}
 git status
 git log --oneline -5
 
-# Fonctionnalités critiques  
+# Fonctionnalités critiques
 python test_reception_robuste.py
 ```
 

@@ -1,2 +1,2 @@
-id,type,description,expediteur,destinataire,adresse,date_envoi,date_prevue,statut,quantite_prevue,quantite_recue,ecart,delai_calcule,receptionnaire,date_reception,commentaire_reception,etat_reception,poids_kg,transporteur,mode,cout_transport,created_at,updated_at 
-"ROMA-001,pièces,Pièces détachées,Kinshasa Hub,Goma Base,""Avenue du port"",2023-09-01,2023-09-05,Nouveau,10,0,0,0,,,"""",OK,12,DHL,air,1200,2023-09-01T08:00:00,2023-09-01T08:00:00"
+id,type,description,expediteur,destinataire,adresse,date_envoi,date_prevue,statut,quantite_prevue,quantite_recue,ecart,delai_calcule,receptionnaire,date_reception,commentaire_reception,etat_reception,poids_kg,transporteur,mode,cout_transport,created_at,updated_at 
+"ROMA-001,piÃ¨ces,PiÃ¨ces dÃ©tachÃ©es,Kinshasa Hub,Goma Base,""Avenue du port"",2023-09-01,2023-09-05,Nouveau,10,0,0,0,,,"""",OK,12,DHL,air,1200,2023-09-01T08:00:00,2023-09-01T08:00:00"

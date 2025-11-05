@@ -1,0 +1,34 @@
+# ✳️ SV CODE COMMAND — Apply Rules / Conformité Domaine
+
+## ⚙️ ROLE & CONTEXT
+Agent : SV Code (Admin)
+Mode : AI-Driven Development
+Objectif : Aligner le code avec les règles du domaine (statuts, couleurs, override admin)
+Mémoire : .ai/memory_bank.md
+Règles : .ai/rules.md
+
+---
+
+## 🔖 TASKS / ACTIONS
+1️⃣ Scanner le repo pour `statut`, `admin_override`, `reception`, `Livré`.
+2️⃣ Supprimer tout set direct "Conforme" hors flux ADMIN.
+3️⃣ Vérifier que la réception et le refresh appellent StatusService.calculate().
+4️⃣ Recolorer la colonne Statut (orange/rouge/vert) via Qt Roles.
+5️⃣ Ajouter logs succincts à la réception et à l’override admin.
+
+---
+
+## 🧰 COMMANDS TO RUN
+SV CODE : créer/mettre à jour `status_service.py` (source of truth des statuts).
+SV CODE : patcher `main_app.py` pour utiliser `self.status.calculate(row)` partout.
+SV CODE : forcer `refresh_table()` à recalculer écart + statut avant affichage.
+SV CODE : implémenter `Qt.BackgroundRole/ForegroundRole` pour la colonne Statut.
+SV CODE : supprimer toute référence à "Livré" et normaliser les 3 statuts.
+
+---
+
+## ✅ SUCCESS CRITERIA
+- En attente (orange), Action requise (rouge), Conforme (vert) uniquement.
+- Réception avec écart/problème → Action requise.
+- Réception sans écart/problème → Conforme.
+- Conforme forcé uniquement après **Modification ADMIN**.

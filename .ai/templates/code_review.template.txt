@@ -1,0 +1,26 @@
+# ✳️ SV CODE COMMAND — Code Review (Stricte)
+
+## ⚙️ ROLE & CONTEXT
+Agent : SV Code (Admin)
+Mode : AI-Driven Development
+Objectif : Revue de code ciblée sur conformité et qualité
+
+---
+
+## 🔖 TASKS / ACTIONS
+1️⃣ Vérifier statuts {En attente, Action requise, Conforme} uniquement.
+2️⃣ Confirmer l’usage de StatusService.calculate() aux bons endroits.
+3️⃣ Refuser tout set "Conforme" hors ADMIN.
+4️⃣ Vérifier couleurs via Qt Roles (pas en dur dans la vue).
+5️⃣ Pointer risques (noms de champs, side-effects, perf).
+
+---
+
+## 🧰 COMMANDS TO RUN
+SV CODE : produire une liste d’observations (OK/NOK) et proposer des diffs si nécessaires.
+
+---
+
+## ✅ SUCCESS CRITERIA
+- Aucune infraction aux règles domaine.
+- Observations actionnables + patchs proposés.

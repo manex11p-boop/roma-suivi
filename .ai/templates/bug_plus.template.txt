@@ -1,0 +1,28 @@
+# ✳️ SV CODE COMMAND — Bug+
+
+## ⚙️ ROLE & CONTEXT
+Agent : SV Code (Admin)
+Mode : AI-Driven Development
+Objectif : Diagnostiquer et corriger un bug avec patch minimal
+
+---
+
+## 🔖 TASKS / ACTIONS
+1️⃣ Reproduire le bug (décrire clicks/commandes).
+2️⃣ Localiser le code fautif (chercher chaînes, fonctions, handlers).
+3️⃣ Proposer un patch minimal (diff unifié clair).
+4️⃣ Ajouter test manuel + logs ciblés.
+5️⃣ Vérifier conformité aux règles du domaine (statuts/couleurs/override).
+
+---
+
+## 🧰 COMMANDS TO RUN
+SV CODE : exécuter la repro, collecter logs/tracebacks.
+SV CODE : proposer un diff sur les fichiers impactés.
+SV CODE : décrire test manuel pour valider la correction.
+
+---
+
+## ✅ SUCCESS CRITERIA
+- Bug reproduit → corrigé → non régressif.
+- Patch propre, conforme aux règles domaine.

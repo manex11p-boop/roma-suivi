@@ -1,0 +1,32 @@
+# ✳️ SV CODE COMMAND — <Titre clair de la tche>
+
+## ⚙️ ROLE & CONTEXT
+Agent : SV Code (Admin / Agent principal, droits complets)
+Mode : AI-Driven Development
+Objectif : <but précis du prompt>
+Mémoire : .ai/memory_bank.md
+Règles : .ai/rules.md
+Flow : .ai/flow.config.json
+
+---
+
+## 🔖 TASKS / ACTIONS
+1️⃣ <Étape 1>
+2️⃣ <Étape 2>
+3️⃣ <Étape 3>
+4️⃣ <Étape 4>
+5️⃣ <Étape 5>
+
+---
+
+## 🧰 COMMANDS TO RUN
+SV CODE : <commande 1 précise>
+SV CODE : <commande 2 précise>
+SV CODE : <commande 3 précise>
+
+---
+
+## ✅ SUCCESS CRITERIA
+- <Critère 1>
+- <Critère 2>
+- <Critère 3>

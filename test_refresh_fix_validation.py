@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-Test unitaire pour vérifier que _refresh_stats() et _refresh_table() 
+Test unitaire pour vérifier que _refresh_stats() et _refresh_table()
 n'échouent plus avec AttributeError sur _filter_rows
 """
 
@@ -17,12 +17,12 @@ def test_refresh_methods():
     try:
         # Import du module principal
         import main_app
-        
+
         # Créer une instance test
         from PyQt5.QtWidgets import QApplication
-        
+
         app = QApplication(sys.argv)
-        
+
         # Simuler la création d'une MainWindow basique
         class MockFirebaseManager:
             def get_users(self):
@@ -33,14 +33,14 @@ def test_refresh_methods():
                 return [
                     ["ENV001", "Type1", "Ref1", "Desc1", "Exp1", "Dest1", "Addr1", "2025-11-01", "En attente", "10", "0", "0", "0", "", "", "", "", "20", "Route", "Express", "100"]
                 ]
-        
+
         fb = MockFirebaseManager()
-        
+
         # Créer la MainWindow
         main_window = main_app.MainWindow(fb, 1, "test")
-        
+
         print("=== Test des méthodes de rafraîchissement ===")
-        
+
         # 1. Test de _refresh_stats
         print("1. Test de _refresh_stats()...")
         try:
@@ -54,7 +54,7 @@ def test_refresh_methods():
                 print(f"   ⚠️ _refresh_stats() autre erreur: {e}")
         except Exception as e:
             print(f"   ⚠️ _refresh_stats() erreur non-critique: {e}")
-        
+
         # 2. Test de _refresh_table
         print("2. Test de _refresh_table()...")
         try:
@@ -68,7 +68,7 @@ def test_refresh_methods():
                 print(f"   ⚠️ _refresh_table() autre erreur: {e}")
         except Exception as e:
             print(f"   ⚠️ _refresh_table() erreur non-critique: {e}")
-        
+
         # 3. Test de _filter_rows directement
         print("3. Test de _filter_rows() directement...")
         try:
@@ -79,13 +79,13 @@ def test_refresh_methods():
         except Exception as e:
             print(f"   ❌ _filter_rows() erreur: {e}")
             return False
-        
+
         print("✅ Tous les tests passés - AttributeError sur _filter_rows résolu!")
-        
+
     except Exception as e:
         print(f"❌ Erreur générale: {e}")
         return False
-    
+
     return True
 
 if __name__ == "__main__":

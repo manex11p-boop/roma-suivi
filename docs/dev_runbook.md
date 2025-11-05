@@ -12,7 +12,7 @@ En cas de problème critique avec l'application, utilisez cette procédure d'urg
 # 1. Sauvegarder les modifications en cours (si importantes)
 git stash -u
 
-# 2. Revenir au dernier état stable confirmé  
+# 2. Revenir au dernier état stable confirmé
 git reset --hard pre-self-healing
 
 # 3. Redémarrer l'application pour vérifier

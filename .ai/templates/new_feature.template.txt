@@ -1,0 +1,27 @@
+# ✳️ SV CODE COMMAND — New Feature
+
+## ⚙️ ROLE & CONTEXT
+Agent : SV Code (Admin)
+Mode : AI-Driven Development
+Objectif : Ajouter une fonctionnalité avec plan + patch + tests
+
+---
+
+## 🔖 TASKS / ACTIONS
+1️⃣ Définir User Story + critères d’acceptation.
+2️⃣ Lister fichiers à créer/modifier (UI, service, repo, migrations).
+3️⃣ Proposer le patch (diffs) + éventuelle migration de données.
+4️⃣ Décrire tests manuels/automatisables.
+5️⃣ Mettre à jour Memory Bank / Rules si nécessaire.
+
+---
+
+## 🧰 COMMANDS TO RUN
+SV CODE : générer le plan de fichiers et le patch.
+SV CODE : inclure scripts/migrations si besoin.
+
+---
+
+## ✅ SUCCESS CRITERIA
+- Critères d’acceptation validés.
+- Code aligné au domaine et non régressif.

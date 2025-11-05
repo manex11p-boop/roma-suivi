@@ -2737,7 +2737,7 @@ class FirebaseManager:
 
                 # Log DEBUG pour le flux référence (première iteration seulement)
                 first_log_done = False
-                
+
                 for d in self._col("envois").stream():
                     x = d.to_dict()
 
@@ -2750,8 +2750,13 @@ class FirebaseManager:
                         first_log_done = True
 
                     # Fonction utilitaire temporaire pour normalisation accentuée
-                    def _norm(s): 
+                    def _norm(s):
                         return (s or "").strip().lower().replace("é","e").replace("è","e").replace("ê","e")
+                    
+                    # [REF-PROBE] Mapping robuste d'en-tête
+                    def _key_for_header(h: str) -> str:
+                        h = (h or "").strip().lower().replace("é","e").replace("è","e").replace("ê","e")
+                        return "reference" if h == "reference" else h
 
                     rows.append(
 
@@ -2765,7 +2770,8 @@ class FirebaseManager:
                             x.get("type_envoi", ""),
 
 
-                            x.get("reference", ""),  # Mapping direct header "Référence" → clé "reference"
+                            # [REF-PROBE] Mapping robuste pour référence
+                            x.get("reference", x.get("ref", x.get("reference_no", ""))),
 
 
                             x.get("description", ""),
@@ -2937,6 +2943,9 @@ class FirebaseManager:
 
 
                 )
+                
+                # Log REF-PROBE: valeur dans la grille 
+                self._log_debug(f"REF-PROBE grid_value: id={rows[-1][0]}, reference='{rows[-1][2]}'")
 
 
 
@@ -11191,10 +11200,10 @@ class MainWindow(QMainWindow):
 
 
             reference = self.in_reference.text().strip()
-
-
-
-
+            
+            # [REF-PROBE] Traçage form reference
+            ref_val = self.in_reference.text().strip() if hasattr(self, "in_reference") else None
+            self._log_debug(f"[REF-PROBE] form reference = {ref_val!r}")
 
             qprev_text = self.in_qprev.text().strip()
 
@@ -20866,6 +20875,13 @@ def create_app(datastore_type: str = None):
 
 
 
+    def _log_debug(self, msg: str):
+        """Utilitaire de logging DEBUG pour diagnostic référence"""
+        try:
+            import logging
+            logging.getLogger(__name__).debug(msg)
+        except Exception:
+            print(msg)
 
 
 def main(datastore_type="sqlite"):

@@ -577,6 +577,11 @@ class LocalRepository:
 
 
 
+            # [REF-PROBE] Traçage payload avant INSERT  
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.debug("[REF-PROBE] payload(reference)=%r", data.get("reference"))
+            
             cursor.execute(query, insert_data)
 
 
@@ -585,9 +590,15 @@ class LocalRepository:
 
             conn.commit()
 
+            # [REF-PROBE] Vérification DB immédiate après INSERT
+            logger.debug("[REF-PROBE] inserted id=%s", envoi_id)
+            row = conn.execute("SELECT * FROM envois WHERE id = ?", (envoi_id,)).fetchone()
+            if row:
+                logger.debug("[REF-PROBE] db row keys=%s", list(row.keys()) if hasattr(row, "keys") else "na")
+                ref_like_values = {k: row[k] for k in row.keys() if k.lower() in ("reference","ref","reference_no")}
+                logger.debug("[REF-PROBE] db values reference-like=%r", ref_like_values)
+
             # Log DEBUG pour le flux référence
-            import logging
-            logger = logging.getLogger(__name__)
             logger.debug("create_envoi: id=%s reference=%r", envoi_id, data.get("reference"))
 
             print(f"[OK] Envoi créé: {envoi_id}")
@@ -719,10 +730,10 @@ class LocalRepository:
 
 
 
-            # Requête avec alias canonique pour la référence  
-            query = "SELECT *, reference AS reference FROM envois WHERE deleted_at IS NULL"
-
-
+            # [REF-PROBE] Force l'alias canonique avec COALESCE
+            query = """SELECT *, 
+                      COALESCE(reference, ref, reference_no) AS reference 
+                      FROM envois WHERE deleted_at IS NULL"""
 
 
 
@@ -836,11 +847,14 @@ class LocalRepository:
 
             cursor.execute(query, params)
 
-
-
-
-
             rows = cursor.fetchall()
+            
+            # [REF-PROBE] Log après fetch
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.debug("[REF-PROBE] list first keys=%s", list(rows[0].keys()) if rows else [])
+            if rows:
+                logger.debug("[REF-PROBE] list first reference=%r", rows[0].get("reference"))
 
 
 

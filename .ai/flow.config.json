@@ -1,16 +1,18 @@
-{
-  "project": "ROMA Suivi des envois",
-  "memory_bank": ".ai/memory_bank.md",
-  "rules": ".ai/rules.md",
-  "default_prompts": {
-    "apply_rules": ".ai/prompts/apply_rules.md",
-    "bug_plus": ".ai/prompts/bug_plus.md",
-    "new_feature": ".ai/prompts/new_feature.md",
-    "code_review": ".ai/prompts/code_review.md"
-  },
-  "domain_constants": {
-    "statuses": ["En attente","Action requise","Conforme"],
-    "colors": {"En attente":"#FFA500","Action requise":"#E53935","Conforme":"#2E7D32"},
-    "problem_etats_reception": ["Non-conforme","Incomplet","Endommagé","Refusé"]
-  }
-}
+{
+  "project": "ROMA Suivi des envois",
+  "memory_bank": ".ai/memory_bank.md",
+  "rules": ".ai/rules.md",
+  "default_prompts": {
+    "universal": ".ai/templates/universal.template.txt",
+    "apply_rules": ".ai/templates/apply_rules.template.txt",
+    "bug_plus": ".ai/templates/bug_plus.template.txt",
+    "new_feature": ".ai/templates/new_feature.template.txt",
+    "code_review": ".ai/templates/code_review.template.txt",
+    "health_check": ".ai/templates/health_check.template.txt"
+  },
+  "domain_constants": {
+    "statuses": ["En attente","Action requise","Conforme"],
+    "colors": {"En attente":"#FFA500","Action requise":"#E53935","Conforme":"#2E7D32"},
+    "problem_etats_reception": ["Non-conforme","Incomplet","Endommagé","Refusé"]
+  }
+}
