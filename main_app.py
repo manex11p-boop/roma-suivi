@@ -3952,6 +3952,14 @@ class MainWindow(QMainWindow):
             self._log_debug(f"[REF-PROBE] form reference = {ref_val!r}")
 
             qprev_text = self.in_qprev.text().strip()
+
+            # [QTP-PROBE] Parse quantité prévue avec traçage
+            try:
+                qtp_val = float(qprev_text.replace(",", ".")) if qprev_text else None
+            except ValueError:
+                qtp_val = None
+            self._log_debug(f"[QTP-PROBE] form qte_prevue raw={qprev_text!r} → parsed={qtp_val!r}")
+
             exp = self.in_exped.text().strip()
             dest = self.in_dest.text().strip()
             addr = self.in_addr.text().strip()
@@ -3994,7 +4002,7 @@ class MainWindow(QMainWindow):
             mode = self.in_mode.currentText()
             cout = to_float(self.in_cout.text().strip(), 0.0)
 
-            if not type_envoi or qprev_text == "" or not exp or not dest:
+            if not type_envoi or qtp_val is None or not exp or not dest:
                 QMessageBox.warning(
                     self,
                     "Champs manquants",
@@ -4002,16 +4010,14 @@ class MainWindow(QMainWindow):
                 )
                 return
 
-            qprev = safe_int(qprev_text, 0)
-
             # (no fallback needed; ETA was computed from spinboxes)
             payload = {
                 "type": type_envoi,  # Corrected: type_envoi -> type
                 "description": desc,
                 "reference": reference,
-                "quantite_prevue": qprev,
+                "quantite_prevue": qtp_val,  # [QTP-PROBE] Use parsed float value
                 "quantite_recue": 0,  # Corrected: qte_recue -> quantite_recue
-                "ecart": qprev,
+                "ecart": qtp_val if qtp_val else 0,  # Use parsed value for ecart
                 "expediteur": exp,
                 "destinataire": dest,
                 "adresse": addr,

@@ -281,8 +281,28 @@ class LocalRepository:
             # Préparer les données avec valeurs par défaut
 
             import time
+            import logging
 
+            logger = logging.getLogger(__name__)
             now_timestamp = time.time()  # Unix timestamp comme le système existant
+
+            # [QTP-PROBE] Detect actual column name for quantite_prevue
+            cursor.execute("PRAGMA table_info(envois)")
+            existing_cols = {row[1] for row in cursor.fetchall()}
+
+            # Map logical key to actual column name
+            col_qtp = (
+                "quantite_prevue"
+                if "quantite_prevue" in existing_cols
+                else (
+                    "qte_prevue"
+                    if "qte_prevue" in existing_cols
+                    else "qty_prevue" if "qty_prevue" in existing_cols else None
+                )
+            )
+
+            qtp_value = data.get("quantite_prevue", data.get("qte_prevue", 0))
+            logger.debug("[QTP-PROBE] payload quantite_prevue=%r → db col=%s", qtp_value, col_qtp)
 
             insert_data = {
                 "id": envoi_id,
@@ -294,7 +314,6 @@ class LocalRepository:
                 "destinataire": data.get("destinataire", ""),
                 "adresse": data.get("adresse", ""),
                 "date_envoi": data.get("date_envoi", ""),
-                "quantite_prevue": data.get("quantite_prevue", data.get("qte_prevue", 0)),
                 "qte_recue": data.get(
                     "qte_recue", data.get("quantite_recue", 0)
                 ),  # Utilise qte_recue (colonne 9)
@@ -310,10 +329,15 @@ class LocalRepository:
                 "date_prevue": data.get("date_prevue", ""),
                 "poids_kg": data.get("poids_kg", 0),
                 "transporteur": data.get("transporteur", ""),
-                "mode_transport": data.get("mode_transport", ""),
+                "mode_transport": data.get("mode_transport", data.get("mode", "")),
                 "cout_transport": data.get("cout_transport", 0),
                 "updated_at": now_timestamp,
             }
+
+            # Add quantite_prevue only if column exists
+            if col_qtp:
+                insert_data[col_qtp] = qtp_value
+                logger.debug("[QTP-PROBE] insert col=%s val=%r", col_qtp, qtp_value)
 
             # Construire la requête INSERT
 
@@ -342,9 +366,6 @@ class LocalRepository:
             """
 
             # [REF-PROBE] Traçage payload avant INSERT
-            import logging
-
-            logger = logging.getLogger(__name__)
             logger.debug("[REF-PROBE] payload(reference)=%r", data.get("reference"))
             # [CREATE] explicit transaction begin (safe)
             try:
@@ -379,6 +400,14 @@ class LocalRepository:
                     logger.debug("[CREATE] post-select reference=%r", row["reference"])
                 except Exception:
                     pass
+
+                # [QTP-PROBE] Verify quantite_prevue was stored correctly
+                if col_qtp:
+                    try:
+                        qtp_db_value = row[col_qtp] if col_qtp in row.keys() else None
+                        logger.debug("[QTP-PROBE] db %s=%r", col_qtp, qtp_db_value)
+                    except Exception as e:
+                        logger.debug("[QTP-PROBE] failed to read %s: %s", col_qtp, e)
 
             # Log DEBUG pour le flux référence
             logger.debug("create_envoi: id=%s reference=%r", envoi_id, data.get("reference"))
