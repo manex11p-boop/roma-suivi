@@ -4755,35 +4755,34 @@ class MainWindow(QMainWindow):
             for j, header_text in enumerate(headers):
                 # Use header-to-key mapping for value lookup
                 data_key = self.key_for_header(header_text)
-                value = row_dict.get(data_key, "")
+                val = row_dict.get(data_key, None)
 
                 # Fallback to original value if mapping doesn't exist
-                if not value and j < len(r):
-                    value = r[j]
+                if val is None and j < len(r):
+                    val = r[j]
 
                 # [REF] log the grid cell value for the Référence column
                 try:
                     if self.key_for_header(header_text) == "reference":
                         from logging_config import get_app_logger
 
-                        get_app_logger().debug("[REF] grid cell reference=%r", value)
+                        get_app_logger().debug("[REF] grid cell reference=%r", val)
                 except Exception:
                     pass
 
-                # [QTP-PROBE] Format float values and log for 'Qté prévue' column
-                display_value = value
-                if isinstance(value, float):
+                # [QTP] Format numeric values (only if not None)
+                if isinstance(val, (int, float)):
                     # Format: 50.00 → 50 ; 50.50 → 50.5
-                    display_value = f"{value:.2f}".rstrip("0").rstrip(".")
+                    val = f"{val:.2f}".rstrip("0").rstrip(".")
 
-                # Log for quantite_prevue column (once per refresh)
+                # [QTP] Log for quantite_prevue column (once per refresh)
                 try:
                     if self.key_for_header(header_text) == "quantite_prevue" and i == 0:
-                        self._log_debug(f"[QTP-PROBE] grid value 'Qté prévue' = {value!r}")
+                        self._log_debug(f"[QTP] grid cell value={val!r}")
                 except Exception:
                     pass
 
-                it = QTableWidgetItem(str(display_value) if display_value is not None else "")
+                it = QTableWidgetItem(str(val) if val is not None else "")
                 it.setFlags(it.flags() ^ Qt.ItemIsEditable)
                 self.table.setItem(i, j, it)
 
