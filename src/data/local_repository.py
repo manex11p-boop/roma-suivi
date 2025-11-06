@@ -328,7 +328,7 @@ class LocalRepository:
             logger = logging.getLogger(__name__)
             now_timestamp = time.time()  # Unix timestamp comme le système existant
 
-            # [QTP-PROBE] Detect actual column name for quantite_prevue
+            # [QTP] Detect actual column name for quantite_prevue
             cursor.execute("PRAGMA table_info(envois)")
             existing_cols = {row[1] for row in cursor.fetchall()}
 
@@ -336,15 +336,12 @@ class LocalRepository:
             col_qtp = (
                 "quantite_prevue"
                 if "quantite_prevue" in existing_cols
-                else (
-                    "qte_prevue"
-                    if "qte_prevue" in existing_cols
-                    else "qty_prevue" if "qty_prevue" in existing_cols else None
-                )
+                else "qte_prevue" if "qte_prevue" in existing_cols else None
             )
 
             qtp_value = data.get("quantite_prevue", data.get("qte_prevue", 0))
-            logger.debug("[QTP-PROBE] payload quantite_prevue=%r → db col=%s", qtp_value, col_qtp)
+            if col_qtp:
+                logger.debug("[QTP] insert col=%s val=%r", col_qtp, data.get("quantite_prevue"))
 
             insert_data = {
                 "id": envoi_id,
@@ -379,7 +376,6 @@ class LocalRepository:
             # Add quantite_prevue only if column exists
             if col_qtp:
                 insert_data[col_qtp] = qtp_value
-                logger.debug("[QTP-PROBE] insert col=%s val=%r", col_qtp, qtp_value)
 
             # Construire la requête INSERT
 
@@ -443,13 +439,21 @@ class LocalRepository:
                 except Exception:
                     pass
 
-                # [QTP-PROBE] Verify quantite_prevue was stored correctly
-                if col_qtp:
-                    try:
-                        qtp_db_value = row[col_qtp] if col_qtp in row.keys() else None
-                        logger.debug("[QTP-PROBE] db %s=%r", col_qtp, qtp_db_value)
-                    except Exception as e:
-                        logger.debug("[QTP-PROBE] failed to read %s: %s", col_qtp, e)
+            # [QTP] Verify quantite_prevue was stored correctly
+            if col_qtp:
+                try:
+                    qtp_row = conn.execute(
+                        f"SELECT {col_qtp} FROM envois WHERE id=?", (envoi_id,)
+                    ).fetchone()
+                    qtp_db_value = qtp_row[0] if qtp_row else None
+                    logger.debug(
+                        "[QTP] db after insert id=%s -> %s=%r",
+                        envoi_id,
+                        col_qtp,
+                        qtp_db_value,
+                    )
+                except Exception as e:
+                    logger.debug("[QTP] failed to verify %s: %s", col_qtp, e)
 
             # Log DEBUG pour le flux référence
             logger.debug("create_envoi: id=%s reference=%r", envoi_id, data.get("reference"))

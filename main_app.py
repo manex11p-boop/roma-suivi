@@ -3960,12 +3960,13 @@ class MainWindow(QMainWindow):
 
             qprev_text = self.in_qprev.text().strip()
 
-            # [QTP-PROBE] Parse quantité prévue avec traçage
+            # [QTP] Parse quantité prévue avec traçage
+            raw = self.in_qprev.text().strip() if hasattr(self, "in_qprev") else ""
             try:
-                qtp_val = float(qprev_text.replace(",", ".")) if qprev_text else None
+                qte_prev = float(raw.replace(",", ".")) if raw else None
             except ValueError:
-                qtp_val = None
-            self._log_debug(f"[QTP-PROBE] form qte_prevue raw={qprev_text!r} → parsed={qtp_val!r}")
+                qte_prev = None
+            self._log_debug(f"[QTP] form raw={raw!r} -> parsed={qte_prev!r}")
 
             exp = self.in_exped.text().strip()
             dest = self.in_dest.text().strip()
@@ -4009,7 +4010,7 @@ class MainWindow(QMainWindow):
             mode = self.in_mode.currentText()
             cout = to_float(self.in_cout.text().strip(), 0.0)
 
-            if not type_envoi or qtp_val is None or not exp or not dest:
+            if not type_envoi or qte_prev is None or not exp or not dest:
                 QMessageBox.warning(
                     self,
                     "Champs manquants",
@@ -4022,9 +4023,9 @@ class MainWindow(QMainWindow):
                 "type": type_envoi,  # Corrected: type_envoi -> type
                 "description": desc,
                 "reference": reference,
-                "quantite_prevue": qtp_val,  # [QTP-PROBE] Use parsed float value
+                "quantite_prevue": qte_prev,  # [QTP] Use parsed float value
                 "quantite_recue": 0,  # Corrected: qte_recue -> quantite_recue
-                "ecart": qtp_val if qtp_val else 0,  # Use parsed value for ecart
+                "ecart": qte_prev if qte_prev else 0,  # Use parsed value for ecart
                 "expediteur": exp,
                 "destinataire": dest,
                 "adresse": addr,
@@ -4076,7 +4077,9 @@ class MainWindow(QMainWindow):
                 except Exception as probe_err:
                     self._log_debug(f"[REF-PROBE] get_envoi_by_id failed: {probe_err}")
 
-                self.dialog_helper.show_success("Envoi créé.")
+                # [QTP] Afficher l'ID créé dans le message de succès
+                self.dialog_helper.show_success(f"Envoi créé: {new_id}")
+                self._log_debug(f"[QTP] Envoi créé avec ID={new_id}")
                 self._refresh_tab()
                 # mark dirty: user must explicitly save
                 self._set_dirty(True)
