@@ -1012,9 +1012,7 @@ class LocalRepository:
 
         updates = {"deleted_at": datetime.now().timestamp(), "synced": 0}
 
-        return self.update_envoi(envoi_id, updates)
-
-    def delete_envoi_safe(self, envoi_id: str, *, soft=True) -> tuple[bool, str | None]:
+    def delete_envoi(self, envoi_id: str, soft: bool = True) -> tuple[bool, str | None]:
         """
         Supprime un envoi de manière sécurisée.
 
@@ -1114,6 +1112,18 @@ class LocalRepository:
                     conn.close()
                 except:
                     pass
+
+    def delete_envoi_safe(self, envoi_id: str, *, soft: bool = True) -> tuple[bool, str | None]:
+        """
+        Wrapper tolérant : appelle delete_envoi si présent, sinon ignore proprement.
+        Ne lève jamais d'exception côté UI.
+        """
+        try:
+            return self.delete_envoi(envoi_id, soft=soft)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error("delete_envoi_safe error: %s", e, exc_info=True)
+            return (False, str(e))
 
     def get_statistics(self) -> Dict[str, Any]:
         """Retourne des statistiques sur les envois"""
