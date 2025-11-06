@@ -488,6 +488,7 @@ class LocalRepository:
             # Base query
 
             # [REF] Expose explicit canonical alias for UI as 'reference'
+            # [QTP] Expose qte_prevue with canonical alias 'quantite_prevue' for UI
             # Note: COALESCE creates an alias, so we get all fields plus the canonical reference
             query = """
                       SELECT
@@ -499,7 +500,7 @@ class LocalRepository:
                         adresse,
                         date_envoi,
                         statut,
-                        quantite_prevue,
+                        qte_prevue AS quantite_prevue,
                         quantite_recue,
                         ecart,
                         COALESCE(reference, ref) AS reference,
@@ -587,6 +588,11 @@ class LocalRepository:
                 logger.debug(
                     "[REF] list first reference=%r",
                     rows[0]["reference"] if "reference" in rows[0].keys() else "MISSING",
+                )
+                # [QTP-PROBE] Log quantite_prevue from first row
+                logger.debug(
+                    "[QTP-PROBE] list first quantite_prevue=%r",
+                    rows[0].get("quantite_prevue") if rows else None,
                 )
 
             # Convertir en dictionnaires avec normalisation
