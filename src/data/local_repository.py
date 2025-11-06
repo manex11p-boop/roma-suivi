@@ -635,9 +635,9 @@ class LocalRepository:
                     "[REF] list first reference=%r",
                     rows[0]["reference"] if "reference" in rows[0].keys() else "MISSING",
                 )
-                # [QTP-PROBE] Log quantite_prevue from first row
+                # [QTP] Log quantite_prevue from first row
                 logger.debug(
-                    "[QTP-PROBE] list first quantite_prevue=%r",
+                    "[QTP] list first quantite_prevue=%r",
                     rows[0]["quantite_prevue"] if "quantite_prevue" in rows[0].keys() else None,
                 )
 
