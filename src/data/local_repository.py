@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 
 
-
-
-
 """
 
 
@@ -19,66 +16,19 @@ Repository local pour les envois - Interface standardisée
 """
 
 
-
-
-
-
-
-
 import os
 import sqlite3
-
-
-
-
-
 import uuid
-
-
-
-
-
 from datetime import datetime
-
-
-
-
-
-from typing import List, Dict, Any, Optional, Tuple
-
-
-
-
-
-import os
-
-
-
-
-
-
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class LocalRepository:
-
-
     """Repository local pour gérer les envois avec interface standardisée"""
-
-
-
-
 
     def __init__(self, db_path: str = None):
 
-
-
-
-
         self.db_path = db_path or self._find_db_path()
-
-
-
-
 
         self._ensure_connection()
 
@@ -86,108 +36,38 @@ class LocalRepository:
         self._degraded_mode = False
         self.ensure_reception_columns()
 
-
-
-
-
     def _find_db_path(self) -> str:
-
-
         """Trouve automatiquement le chemin de la base de données"""
-
-
-
-
 
         for path in ["data/roma.db", "db/roma.db", "roma.db"]:
 
-
-
-
-
             if os.path.exists(path):
-
-
-
-
 
                 return path
 
-
-
-
-
         return "data/roma.db"  # défaut
 
-
-
-
-
     def _ensure_connection(self):
-
-
         """Assure que la base de données est accessible"""
-
-
-
-
 
         try:
 
-
-
-
-
             conn = sqlite3.connect(self.db_path)
-
-
-
-
 
             conn.close()
 
-
-
-
-
         except Exception as e:
-
-
-
-
 
             print(f"[ERROR] Impossible de se connecter à {self.db_path}: {e}")
 
-
-
-
-
             raise
 
-
-
-
-
     def _get_connection(self) -> sqlite3.Connection:
-
-
         """Obtient une connexion à la base de données"""
-
-
-
-
 
         conn = sqlite3.connect(self.db_path)
 
-
-
-
-
         conn.row_factory = sqlite3.Row  # Pour accéder aux colonnes par nom
-
-
-
-
 
         return conn
 
@@ -201,7 +81,7 @@ class LocalRepository:
         required_columns = [
             ("quantite_recue", "REAL DEFAULT 0"),
             ("etat_reception", "TEXT DEFAULT 'Incomplet'"),
-            ("commentaire_reception", "TEXT DEFAULT ''")
+            ("commentaire_reception", "TEXT DEFAULT ''"),
         ]
 
         missing_columns = []
@@ -222,6 +102,7 @@ class LocalRepository:
 
             if missing_columns:
                 import logging
+
                 logger = logging.getLogger(__name__)
                 logger.warning(f"🔧 Colonnes de réception manquantes détectées: {missing_columns}")
 
@@ -229,10 +110,13 @@ class LocalRepository:
                 self._attempt_hot_migration()
             else:
                 # Toutes les colonnes sont présentes
-                print(f"[OK] Colonnes de réception vérifiées: {[col for col, _ in required_columns]}")
+                print(
+                    f"[OK] Colonnes de réception vérifiées: {[col for col, _ in required_columns]}"
+                )
 
         except Exception as e:
             import logging
+
             logger = logging.getLogger(__name__)
             logger.error(f"🔧 Erreur lors de la vérification des colonnes: {e}")
             self._enable_degraded_mode("Erreur de vérification du schéma")
@@ -243,24 +127,27 @@ class LocalRepository:
         En cas d'échec, active le mode dégradé.
         """
         import logging
+
         logger = logging.getLogger(__name__)
 
         try:
             logger.warning("🔧 Tentative de migration à chaud des colonnes de réception...")
 
             # Importer le module de migration
-            import sys
             import os
+            import sys
 
             # Ajouter le répertoire scripts au path si nécessaire
-            scripts_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'scripts')
+            scripts_dir = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "scripts"
+            )
             if scripts_dir not in sys.path:
                 sys.path.insert(0, scripts_dir)
 
             # Importer et exécuter la migration
             import migrate_reception_fields
 
-            if hasattr(migrate_reception_fields, 'main'):
+            if hasattr(migrate_reception_fields, "main"):
                 result = migrate_reception_fields.main()
                 # main() retourne 0 pour succès, 1 pour échec
                 if result == 0:
@@ -296,11 +183,13 @@ class LocalRepository:
                 raise Exception(f"Colonnes encore manquantes: {missing}")
 
             import logging
+
             logger = logging.getLogger(__name__)
             logger.info("✅ Vérification post-migration réussie - Toutes les colonnes présentes")
 
         except Exception as e:
             import logging
+
             logger = logging.getLogger(__name__)
             logger.error(f"🔧 Vérification post-migration échouée: {e}")
             self._enable_degraded_mode("Colonnes manquantes après migration")
@@ -311,6 +200,7 @@ class LocalRepository:
         self._degraded_reason = reason
 
         import logging
+
         logger = logging.getLogger(__name__)
         logger.warning(f"⚠️ MODE DÉGRADÉ ACTIVÉ: {reason}")
         logger.warning("⚠️ Les fonctionnalités de réception sont désactivées")
@@ -322,18 +212,12 @@ class LocalRepository:
         Returns:
             Tuple (is_degraded, reason)
         """
-        if hasattr(self, '_degraded_mode') and self._degraded_mode:
-            reason = getattr(self, '_degraded_reason', 'Raison inconnue')
+        if hasattr(self, "_degraded_mode") and self._degraded_mode:
+            reason = getattr(self, "_degraded_reason", "Raison inconnue")
             return True, reason
         return False, ""
 
-
-
-
-
     def create_envoi(self, data: Dict[str, Any]) -> str:
-
-
         """
 
 
@@ -384,156 +268,58 @@ class LocalRepository:
 
         """
 
-
-
-
-
         conn = self._get_connection()
-
-
-
-
 
         cursor = conn.cursor()
 
-
-
-
-
         try:
-
-
-
-
 
             # Générer un ID unique si non fourni
 
-
-
-
-
             envoi_id = data.get("id") or f"env_{uuid.uuid4().hex[:8]}"
-
-
-
-
 
             # Préparer les données avec valeurs par défaut
 
-
-
-
-
             import time
-
-
-
-
 
             now_timestamp = time.time()  # Unix timestamp comme le système existant
 
-
-
-
-
             insert_data = {
-
-
                 "id": envoi_id,
-
-
                 "statut": data.get("statut", "En préparation"),
-
-
                 "type_envoi": data.get("type_envoi", data.get("type", "")),
-
-
                 "reference": data.get("reference", ""),
-
-
                 "description": data.get("description", ""),
-
-
                 "expediteur": data.get("expediteur", ""),
-
-
                 "destinataire": data.get("destinataire", ""),
-
-
                 "adresse": data.get("adresse", ""),
-
-
                 "date_envoi": data.get("date_envoi", ""),
-
-
                 "quantite_prevue": data.get("quantite_prevue", data.get("qte_prevue", 0)),
-
-
-                "qte_recue": data.get("qte_recue", data.get("quantite_recue", 0)),  # Utilise qte_recue (colonne 9)
-
-
+                "qte_recue": data.get(
+                    "qte_recue", data.get("quantite_recue", 0)
+                ),  # Utilise qte_recue (colonne 9)
                 "ecart": data.get("ecart", 0),
-
-
                 "receptionnaire": data.get("receptionnaire", ""),
-
-
                 "date_reception": data.get("date_reception", ""),
-
-
                 "commentaire_recep": data.get(
-
-
                     "commentaire_recep", data.get("commentaire_reception", "")
-
-
                 ),  # Utilise commentaire_recep (colonne 13)
-
-
-                "etat_recep": data.get("etat_recep", data.get("etat_reception", "")),  # Utilise etat_recep (colonne 14)
-
-
+                "etat_recep": data.get(
+                    "etat_recep", data.get("etat_reception", "")
+                ),  # Utilise etat_recep (colonne 14)
                 "date_prevue": data.get("date_prevue", ""),
-
-
                 "poids_kg": data.get("poids_kg", 0),
-
-
                 "transporteur": data.get("transporteur", ""),
-
-
                 "mode_transport": data.get("mode_transport", ""),
-
-
                 "cout_transport": data.get("cout_transport", 0),
-
-
                 "updated_at": now_timestamp,
-
-
             }
-
-
-
-
 
             # Construire la requête INSERT
 
-
-
-
-
             columns = list(insert_data.keys())
 
-
-
-
-
             placeholders = [f":{col}" for col in columns]
-
-
-
-
 
             query = f"""
 
@@ -555,85 +341,65 @@ class LocalRepository:
 
             """
 
-
-
-
-
             # [REF-PROBE] Traçage payload avant INSERT
             import logging
+
             logger = logging.getLogger(__name__)
             logger.debug("[REF-PROBE] payload(reference)=%r", data.get("reference"))
+            # [CREATE] explicit transaction begin (safe)
+            try:
+                cursor.execute("BEGIN")
+            except Exception:
+                pass
 
             cursor.execute(query, insert_data)
 
-
-
-
-
             conn.commit()
 
-            # [REF-PROBE] Vérification DB immédiate après INSERT
+            # [REF] and [REF-PROBE] Vérification DB immédiate après INSERT
+            logger.debug("[REF] inserted reference=%r", insert_data.get("reference"))
             logger.debug("[REF-PROBE] inserted id=%s", envoi_id)
-            row = conn.execute("SELECT * FROM envois WHERE id = ?", (envoi_id,)).fetchone()
+
+            # [REF] Use COALESCE for post-insert verification (only existing columns)
+            row = conn.execute(
+                "SELECT *, COALESCE(reference, ref) AS reference FROM envois WHERE id = ?",
+                (envoi_id,),
+            ).fetchone()
+
             if row:
-                logger.debug("[REF-PROBE] db row keys=%s", list(row.keys()) if hasattr(row, "keys") else "na")
-                ref_like_values = {k: row[k] for k in row.keys() if k.lower() in ("reference","ref","reference_no")}
+                logger.debug(
+                    "[REF-PROBE] db row keys=%s", list(row.keys()) if hasattr(row, "keys") else "na"
+                )
+                ref_like_values = {
+                    k: row[k] for k in row.keys() if k.lower() in ("reference", "ref")
+                }
                 logger.debug("[REF-PROBE] db values reference-like=%r", ref_like_values)
+                # [CREATE] Post-insert verification of canonical reference
+                try:
+                    logger.debug("[CREATE] post-select reference=%r", row["reference"])
+                except Exception:
+                    pass
 
             # Log DEBUG pour le flux référence
             logger.debug("create_envoi: id=%s reference=%r", envoi_id, data.get("reference"))
 
             print(f"[OK] Envoi créé: {envoi_id}")
 
-
-
-
-
             return envoi_id
-
-
-
-
 
         except Exception as e:
 
-
-
-
-
             print(f"[ERROR] Erreur création envoi: {e}")
-
-
-
-
 
             conn.rollback()
 
-
-
-
-
             raise
-
-
-
-
 
         finally:
 
-
-
-
-
             conn.close()
 
-
-
-
-
     def get_all_envois(self, filters: Dict[str, Any] = None) -> List[Dict[str, Any]]:
-
-
         """
 
 
@@ -684,157 +450,96 @@ class LocalRepository:
 
         """
 
-
-
-
-
         conn = self._get_connection()
-
-
-
-
 
         cursor = conn.cursor()
 
-
-
-
-
         try:
-
-
-
-
 
             # Base query
 
-
-
-
-
-            # [REF-PROBE] Force l'alias canonique avec COALESCE
-            query = """SELECT *
-                      FROM envois"""
-
-
+            # [REF] Expose explicit canonical alias for UI as 'reference'
+            # Note: COALESCE creates an alias, so we get all fields plus the canonical reference
+            query = """
+                      SELECT
+                        id,
+                        type,
+                        description,
+                        expediteur,
+                        destinataire,
+                        adresse,
+                        date_envoi,
+                        statut,
+                        quantite_prevue,
+                        quantite_recue,
+                        ecart,
+                        COALESCE(reference, ref) AS reference,
+                        poids_kg,
+                        transporteur,
+                        mode_transport,
+                        cout_transport,
+                        receptionnaire,
+                        date_reception,
+                        etat_reception,
+                        commentaire_reception,
+                        date_prevue,
+                        created_at,
+                        updated_at,
+                        deleted_at
+                      FROM envois
+                      WHERE deleted_at IS NULL
+                     """
 
             params = {}
 
-
-
-
-
             # Ajouter les filtres
-
-
-
-
 
             if filters:
 
-
-
-
-
                 filter_conditions = []
-
-
-
-
 
                 for key, value in filters.items():
 
-
-
-
-
                     if value and key in ["statut", "client", "type", "transporteur"]:
-
-
-
-
 
                         filter_conditions.append(f"{key} = :{key}")
 
-
-
-
-
                         params[key] = value
-
-
-
-
 
                     elif key == "date_from" and value:
 
-
-
-
-
                         filter_conditions.append("date_envoi >= :date_from")
-
-
-
-
 
                         params["date_from"] = value
 
-
-
-
-
                     elif key == "date_to" and value:
-
-
-
-
 
                         filter_conditions.append("date_envoi <= :date_to")
 
-
-
-
-
                         params["date_to"] = value
-
-
-
-
 
                 if filter_conditions:
 
-
-
-
-
                     query += " AND " + " AND ".join(filter_conditions)
-
-
-
-
 
             # Trier par date de création (plus récents en premier)
 
-
-
-
-
             query += " ORDER BY updated_at DESC"
-
-
-
-
 
             # Test interne rapide : exécuter la requête et montrer la 1re ligne
             import logging
+
             logger = logging.getLogger(__name__)
             try:
                 test_cursor = conn.cursor()
                 test_cursor.execute(f"{query} LIMIT 1", params)
                 first_row = test_cursor.fetchone()
                 if first_row:
-                    row_dict = dict(first_row) if hasattr(first_row, 'keys') else dict(zip([d[0] for d in test_cursor.description], first_row))
+                    row_dict = (
+                        dict(first_row)
+                        if hasattr(first_row, "keys")
+                        else dict(zip([d[0] for d in test_cursor.description], first_row))
+                    )
                     logger.debug("[REF-PROBE] First row from query: %s", row_dict)
                 else:
                     logger.debug("[REF-PROBE] No rows returned from query")
@@ -842,228 +547,105 @@ class LocalRepository:
                 logger.debug("[REF-PROBE] Test query failed: %s", e)
 
             cursor.execute(query, params)
-
             rows = cursor.fetchall()
 
             # [REF-PROBE] Log après fetch
             import logging
+
             logger = logging.getLogger(__name__)
             logger.debug("[REF-PROBE] list first keys=%s", list(rows[0].keys()) if rows else [])
             if rows:
-                logger.debug("[REF-PROBE] list first reference=%r", rows[0]["reference"] if "reference" in rows[0].keys() else "MISSING")
-
-
-
-
+                logger.debug(
+                    "[REF] list first reference=%r",
+                    rows[0]["reference"] if "reference" in rows[0].keys() else "MISSING",
+                )
 
             # Convertir en dictionnaires avec normalisation
 
-
-
-
-
-            import sys
-
-
-
-
-
             import os
-
-
-
-
+            import sys
 
             # Ajouter le répertoire parent au path pour importer normalizers
 
-
-
-
-
             parent_dir = os.path.dirname(
-
-
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
             )
-
-
-
-
 
             if parent_dir not in sys.path:
 
-
-
-
-
                 sys.path.insert(0, parent_dir)
 
-
-
-
-
             from normalizers import normalize_row
-
-
-
-
 
             envois = []
 
             # Log DEBUG pour le flux référence
             import logging
+
             logger = logging.getLogger(__name__)
 
             for row in rows:
-                envoi = normalize_row(dict(row))
+                row_dict = dict(row)
+                envoi = normalize_row(row_dict)
+                # Appliquer alias fort pour 'reference' depuis la requête
+                if not envoi.get("reference"):
+                    envoi["reference"] = row_dict.get("reference") or envoi.get("ref") or ""
                 envois.append(envoi)
 
             # Log les clés du premier enregistrement (dev-only)
             if envois:
                 first_row = envois[0]
                 logger.debug("list keys: %s", list(first_row.keys()))
-                logger.debug("reference value in first row: %r", first_row.get("reference", "MISSING"))
-
-
-
-
+                logger.debug(
+                    "reference value in first row: %r", first_row.get("reference", "MISSING")
+                )
 
             print(f"[OK] {len(envois)} envois récupérés")
 
-
-
-
-
             return envois
 
-
-
-
-
         except Exception as e:
-
-
-
-
 
             print(f"[ERROR] Erreur récupération envois: {e}")
 
-
-
-
-
             raise
-
-
-
-
 
         finally:
 
-
-
-
-
             conn.close()
 
-
-
-
-
     def get_envoi_by_id(self, envoi_id: str) -> Optional[Dict[str, Any]]:
-
-
         """Récupère un envoi par son ID"""
-
-
-
-
 
         conn = self._get_connection()
 
-
-
-
-
         cursor = conn.cursor()
-
-
-
-
 
         try:
 
-
-
-
-
+            # [REF] Use COALESCE to expose canonical reference field (only existing columns)
             cursor.execute(
-
-
-                "SELECT * FROM envois WHERE id = ? AND deleted_at IS NULL", (envoi_id,)
-
-
+                "SELECT *, COALESCE(reference, ref) AS reference FROM envois WHERE id = ? AND deleted_at IS NULL",
+                (envoi_id,),
             )
-
-
-
-
 
             row = cursor.fetchone()
 
-
-
-
-
             if row:
-
-
-
-
 
                 return dict(row)
 
-
-
-
-
             return None
-
-
-
-
 
         except Exception as e:
 
-
-
-
-
             print(f"[ERROR] Erreur récupération envoi {envoi_id}: {e}")
-
-
-
-
 
             raise
 
-
-
-
-
         finally:
 
-
-
-
-
             conn.close()
-
-
-
-
 
     def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         """
@@ -1110,9 +692,15 @@ class LocalRepository:
 
             # Filtrage des clés reconnues pour ignorer les clés inconnues
             known_columns = {
-                "quantite_recue", "etat_reception", "commentaire_reception",
-                "ecart", "statut", "date_reception", "receptionnaire",
-                "updated_at", "synced"
+                "quantite_recue",
+                "etat_reception",
+                "commentaire_reception",
+                "ecart",
+                "statut",
+                "date_reception",
+                "receptionnaire",
+                "updated_at",
+                "synced",
             }
             safe_updates = {k: v for k, v in safe_updates.items() if k in known_columns}
 
@@ -1124,7 +712,7 @@ class LocalRepository:
             set_clauses = []
             for key in safe_updates.keys():
                 # Validation des noms de colonnes (alphanumérique + underscore seulement)
-                if not key.replace('_', '').isalnum():
+                if not key.replace("_", "").isalnum():
                     return False, f"Nom de colonne invalide détecté: {key}"
                 set_clauses.append(f"{key} = :{key}")
 
@@ -1186,34 +774,14 @@ class LocalRepository:
                 except:
                     pass
 
-
-
-
-
     def mark_received(
-
-
         self,
-
-
         envoi_id: str,
-
-
         qte_recue: float,
-
-
         receptionnaire: str = "",
-
-
         commentaire: str = "",
-
-
         etat_reception: str = "Conforme",
-
-
     ) -> bool:
-
-
         """
 
 
@@ -1288,73 +856,29 @@ class LocalRepository:
 
         """
 
-
-
-
-
         updates = {
-
-
             "quantite_recue": qte_recue,  # ✅ Nom standardisé
-
-
             "receptionnaire": receptionnaire,
-
-
             "commentaire_reception": commentaire,  # ✅ Nom standardisé (commentaire_recp -> commentaire_reception)
-
-
             "date_reception": datetime.now().strftime("%Y-%m-%d"),
-
-
             "etat_reception": etat_reception,  # Utilise l'état sélectionné par l'utilisateur
-
-
             # Note: statut sera recalculé automatiquement selon les règles métier
-
-
             # Seuls les admin_override peuvent forcer un statut
-
-
         }
-
-
-
-
 
         # Calculer l'écart
 
-
-
-
-
         envoi = self.get_envoi_by_id(envoi_id)
-
-
-
-
 
         if envoi and envoi.get("qte_prevue"):
 
-
-
-
-
-            updates["ecart"] = qte_recue - envoi["qte_prevue"]  # qte_recue est le paramètre de fonction
-
-
-
-
+            updates["ecart"] = (
+                qte_recue - envoi["qte_prevue"]
+            )  # qte_recue est le paramètre de fonction
 
         return self.update_envoi(envoi_id, updates)
 
-
-
-
-
     def delete_envoi(self, envoi_id: str) -> bool:
-
-
         """
 
 
@@ -1405,22 +929,11 @@ class LocalRepository:
 
         """
 
-
-
-
-
         updates = {"deleted_at": datetime.now().timestamp(), "synced": 0}
-
-
-
-
 
         return self.update_envoi(envoi_id, updates)
 
-
-
-
-    def delete_envoi_safe(self, envoi_id: str, *, soft=True) -> tuple[bool, str|None]:
+    def delete_envoi_safe(self, envoi_id: str, *, soft=True) -> tuple[bool, str | None]:
         """
         Supprime un envoi de manière sécurisée.
 
@@ -1445,7 +958,10 @@ class LocalRepository:
             cursor = conn.cursor()
 
             # Vérifier existence
-            cursor.execute("SELECT id FROM envois WHERE id = ? AND (deleted_at IS NULL OR deleted_at = 0)", (envoi_id,))
+            cursor.execute(
+                "SELECT id FROM envois WHERE id = ? AND (deleted_at IS NULL OR deleted_at = 0)",
+                (envoi_id,),
+            )
             if not cursor.fetchone():
                 return False, f"Envoi {envoi_id} non trouvé ou déjà supprimé"
 
@@ -1456,17 +972,17 @@ class LocalRepository:
                     cursor.execute("PRAGMA table_info(envois)")
                     columns = [row[1] for row in cursor.fetchall()]
 
-                    if 'deleted_at' in columns:
+                    if "deleted_at" in columns:
                         # Soft delete avec deleted_at
                         cursor.execute(
                             "UPDATE envois SET deleted_at = ?, synced = 0, updated_at = ? WHERE id = ?",
-                            (datetime.now().timestamp(), datetime.now().timestamp(), envoi_id)
+                            (datetime.now().timestamp(), datetime.now().timestamp(), envoi_id),
                         )
                         conn.commit()
                         print(f"[OK] Soft delete réussi pour envoi {envoi_id}")
                         return True, None
                     else:
-                        print(f"[WARN] Colonne deleted_at absente, fallback vers hard delete")
+                        print("[WARN] Colonne deleted_at absente, fallback vers hard delete")
                         # Fallback vers hard delete si pas de colonne deleted_at
                         soft = False
 
@@ -1519,65 +1035,25 @@ class LocalRepository:
                     pass
 
     def get_statistics(self) -> Dict[str, Any]:
-
-
         """Retourne des statistiques sur les envois"""
-
-
-
-
 
         conn = self._get_connection()
 
-
-
-
-
         cursor = conn.cursor()
-
-
-
-
 
         try:
 
-
-
-
-
             stats = {}
-
-
-
-
 
             # Total envois actifs
 
-
-
-
-
             cursor.execute("SELECT COUNT(*) FROM envois WHERE deleted_at IS NULL")
-
-
-
-
 
             stats["total_envois"] = cursor.fetchone()[0]
 
-
-
-
-
             # Par statut
 
-
-
-
-
             cursor.execute(
-
-
                 """
 
 
@@ -1593,7 +1069,7 @@ class LocalRepository:
                 FROM envois
 
 
-
+                        query += " WHERE " + " AND ".join(filter_conditions)
 
 
                 WHERE deleted_at IS NULL
@@ -1609,29 +1085,13 @@ class LocalRepository:
 
 
             """
-
-
             )
-
-
-
-
 
             stats["par_statut"] = dict(cursor.fetchall())
 
-
-
-
-
             # Envois en attente (statut canonique)
 
-
-
-
-
             cursor.execute(
-
-
                 """
 
 
@@ -1663,29 +1123,13 @@ class LocalRepository:
 
 
             """
-
-
             )
-
-
-
-
 
             stats["en_attente"] = cursor.fetchone()[0]
 
-
-
-
-
             # Livraisons récentes (7 derniers jours) → statuts "Conforme"
 
-
-
-
-
             cursor.execute(
-
-
                 """
 
 
@@ -1723,59 +1167,23 @@ class LocalRepository:
 
 
             """
-
-
             )
-
-
-
-
 
             stats["livraisons_recent"] = cursor.fetchone()[0]
 
-
-
-
-
             return stats
-
-
-
-
 
         except Exception as e:
 
-
-
-
-
             print(f"[ERROR] Erreur calcul statistiques: {e}")
-
-
-
-
 
             return {}
 
-
-
-
-
         finally:
-
-
-
-
 
             conn.close()
 
-
-
-
-
     def get_commentaire_recp_by_id(self, envoi_id: str) -> Optional[str]:
-
-
         """Récupère uniquement le commentaire de réception pour un envoi spécifique.
 
 
@@ -1820,175 +1228,58 @@ class LocalRepository:
 
         """
 
-
-
-
-
         conn = self._get_connection()
-
-
-
-
 
         cursor = conn.cursor()
 
-
-
-
-
         try:
 
-
-
-
-
-            cursor.execute(
-
-
-                "SELECT commentaire_recp FROM envois WHERE id = ?", (str(envoi_id),)
-
-
-            )
-
-
-
-
+            cursor.execute("SELECT commentaire_recp FROM envois WHERE id = ?", (str(envoi_id),))
 
             result = cursor.fetchone()
 
-
-
-
-
             return result["commentaire_recp"] if result else None
-
-
-
-
 
         except Exception as e:
 
-
-
-
-
             print(f"[ERROR] Erreur récupération commentaire_recp: {e}")
-
-
-
-
 
             return None
 
-
-
-
-
         finally:
 
-
-
-
-
             conn.close()
-
-
-
-
-
-
 
 
 # Test de base
 
 
-
-
-
 if __name__ == "__main__":
-
-
-
-
 
     repo = LocalRepository()
 
-
-
-
-
     # Test création
 
-
-
-
-
     test_envoi = {
-
-
         "ref": "TEST001",
-
-
         "client": "Client Test",
-
-
         "type": "Colis",
-
-
         "description": "Test du repository",
-
-
         "qte_prevue": 5,
-
-
     }
-
-
-
-
 
     envoi_id = repo.create_envoi(test_envoi)
 
-
-
-
-
     print(f"Test envoi créé: {envoi_id}")
-
-
-
-
 
     # Test récupération
 
-
-
-
-
     envois = repo.get_all_envois()
-
-
-
-
 
     print(f"Total envois: {len(envois)}")
 
-
-
-
-
     # Test statistiques
-
-
-
-
 
     stats = repo.get_statistics()
 
-
-
-
-
     print(f"Statistiques: {stats}")
-
-
