@@ -36,6 +36,10 @@ class LocalRepository:
         self._degraded_mode = False
         self.ensure_reception_columns()
 
+        # 🔧 Vérification de la colonne quantite_prevue
+        self._qte_prevue_col = None
+        self._check_quantite_prevue_column()
+
     def _find_db_path(self) -> str:
         """Trouve automatiquement le chemin de la base de données"""
 
@@ -216,6 +220,44 @@ class LocalRepository:
             reason = getattr(self, "_degraded_reason", "Raison inconnue")
             return True, reason
         return False, ""
+
+    def _check_quantite_prevue_column(self):
+        """
+        🔧 Vérifie qu'au moins une colonne de quantité prévue existe.
+
+        Cherche dans l'ordre: quantite_prevue, qte_prevue, qty_prevue
+        Si aucune n'existe, log un WARNING.
+        """
+        import logging
+
+        logger = logging.getLogger(__name__)
+
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+
+            cursor.execute("PRAGMA table_info(envois)")
+            existing_cols = {row[1].lower() for row in cursor.fetchall()}
+            conn.close()
+
+            # Chercher dans l'ordre de préférence
+            for col_name in ["quantite_prevue", "qte_prevue", "qty_prevue"]:
+                if col_name in existing_cols:
+                    self._qte_prevue_col = col_name
+                    logger.info(f"[OK] Colonne quantité prévue trouvée: {col_name}")
+                    return
+
+            # Aucune colonne trouvée
+            logger.warning(
+                "⚠️ ATTENTION: Aucune colonne de quantité prévue trouvée "
+                "(quantite_prevue, qte_prevue, qty_prevue). "
+                "L'édition du champ sera désactivée pour éviter les crashs."
+            )
+            self._qte_prevue_col = None
+
+        except Exception as e:
+            logger.error(f"Erreur lors de la vérification de la colonne quantité prévue: {e}")
+            self._qte_prevue_col = None
 
     def create_envoi(self, data: Dict[str, Any]) -> str:
         """
@@ -592,7 +634,7 @@ class LocalRepository:
                 # [QTP-PROBE] Log quantite_prevue from first row
                 logger.debug(
                     "[QTP-PROBE] list first quantite_prevue=%r",
-                    rows[0].get("quantite_prevue") if rows else None,
+                    rows[0]["quantite_prevue"] if "quantite_prevue" in rows[0].keys() else None,
                 )
 
             # Convertir en dictionnaires avec normalisation
