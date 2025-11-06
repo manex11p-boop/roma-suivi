@@ -1930,11 +1930,18 @@ class MainWindow(QMainWindow):
     COL_STATUS = 8  # "Statut" column index
     COL_ECART = 11  # "Écart" column index
 
-    # Header to key mapping for reference field
-    HEADER_TO_KEY = {"référence": "reference", "reference": "reference"}
+    # Header to key mapping for reference and quantite_prevue fields
+    HEADER_TO_KEY = {
+        "référence": "reference",
+        "reference": "reference",
+        "qté prévue": "quantite_prevue",
+        "qte prévue": "quantite_prevue",
+        "qte prevue": "quantite_prevue",
+        "quantite prevue": "quantite_prevue",
+    }
 
     def key_for_header(self, h: str) -> str:
-        """Map header text to data key, handling accents for 'Référence' field"""
+        """Map header text to data key, handling accents for 'Référence' and 'Qté prévue' fields"""
         h = (h or "").strip().lower().replace("é", "e").replace("è", "e").replace("ê", "e")
         return self.HEADER_TO_KEY.get(h, h)
 
@@ -4760,7 +4767,20 @@ class MainWindow(QMainWindow):
                 except Exception:
                     pass
 
-                it = QTableWidgetItem(str(value))
+                # [QTP-PROBE] Format float values and log for 'Qté prévue' column
+                display_value = value
+                if isinstance(value, float):
+                    # Format: 50.00 → 50 ; 50.50 → 50.5
+                    display_value = f"{value:.2f}".rstrip("0").rstrip(".")
+
+                # Log for quantite_prevue column (once per refresh)
+                try:
+                    if self.key_for_header(header_text) == "quantite_prevue" and i == 0:
+                        self._log_debug(f"[QTP-PROBE] grid value 'Qté prévue' = {value!r}")
+                except Exception:
+                    pass
+
+                it = QTableWidgetItem(str(display_value) if display_value is not None else "")
                 it.setFlags(it.flags() ^ Qt.ItemIsEditable)
                 self.table.setItem(i, j, it)
 
