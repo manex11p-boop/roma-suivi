@@ -3,11 +3,9 @@
 Script de test pour démontrer le rafraîchissement et la coloration des statuts
 """
 
-import sys
 import os
 import sqlite3
-import time
-from datetime import datetime
+
 
 def test_reception_and_colors():
     """Test une réception et vérifie la coloration"""
@@ -34,12 +32,14 @@ def test_reception_and_colors():
 
     try:
         # Récupérer un envoi à tester
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT id, statut, quantite_prevue, quantite_recue, ecart
             FROM envois
             WHERE quantite_recue IS NULL OR quantite_recue = 0
             LIMIT 1
-        """)
+        """
+        )
 
         envoi = cursor.fetchone()
         if not envoi:
@@ -59,30 +59,30 @@ def test_reception_and_colors():
                 "name": "Réception conforme (quantité exacte)",
                 "qte_recue": qte_prevue,
                 "expected_status": "Conforme",
-                "expected_color": "#16A085"  # Vert
+                "expected_color": "#16A085",  # Vert
             },
             {
                 "name": "Réception partielle (écart positif)",
                 "qte_recue": max(0, qte_prevue - 5),
                 "expected_status": "En attente",
-                "expected_color": "#FF9506"  # Orange
+                "expected_color": "#FF9506",  # Orange
             },
             {
                 "name": "Sur-réception (écart négatif)",
                 "qte_recue": qte_prevue + 3,
                 "expected_status": "Action requise",
-                "expected_color": "#FF4500"  # Rouge
-            }
+                "expected_color": "#FF4500",  # Rouge
+            },
         ]
 
-        print(f"\n🔄 Test des scénarios de coloration:")
+        print("\n🔄 Test des scénarios de coloration:")
         print("=" * 60)
 
         for i, scenario in enumerate(scenarios, 1):
             print(f"\n{i}. {scenario['name']}")
 
             # Calculer l'écart
-            ecart_calcule = qte_prevue - scenario['qte_recue']
+            ecart_calcule = qte_prevue - scenario["qte_recue"]
 
             # Simuler la logique de calcul de statut
             if abs(ecart_calcule) < 1e-9:  # Aucun écart
@@ -104,19 +104,23 @@ def test_reception_and_colors():
             print(f"   🎨 Couleur calculée: {color_calc}")
 
             # Vérification
-            status_ok = status_calc == scenario['expected_status']
-            color_ok = color_calc == scenario['expected_color']
+            status_ok = status_calc == scenario["expected_status"]
+            color_ok = color_calc == scenario["expected_color"]
 
             if status_ok and color_ok:
                 print("   ✅ Test RÉUSSI - Statut et couleur corrects")
             else:
                 print("   ❌ Test ÉCHOUÉ")
                 if not status_ok:
-                    print(f"      ⚠️  Statut incorrect: attendu {scenario['expected_status']}, obtenu {status_calc}")
+                    print(
+                        f"      ⚠️  Statut incorrect: attendu {scenario['expected_status']}, obtenu {status_calc}"
+                    )
                 if not color_ok:
-                    print(f"      ⚠️  Couleur incorrecte: attendue {scenario['expected_color']}, obtenue {color_calc}")
+                    print(
+                        f"      ⚠️  Couleur incorrecte: attendue {scenario['expected_color']}, obtenue {color_calc}"
+                    )
 
-        print(f"\n" + "=" * 60)
+        print("\n" + "=" * 60)
         print("🎯 RÉSUMÉ DU TEST DE COLORATION")
         print("=" * 60)
         print("📋 Mapping des couleurs implémenté:")
@@ -125,7 +129,7 @@ def test_reception_and_colors():
         print("   🔴 Action requise (écart < 0) → Rouge #FF4500")
         print("   🔴 Écart cellule (≠ 0)     → Rouge #EF4444")
 
-        print(f"\n🔄 Fonctionnalités validées:")
+        print("\n🔄 Fonctionnalités validées:")
         print("   ✅ apply_status_colors(row) - Coloration par ligne")
         print("   ✅ _refresh_table() amélioré - Préservation sélection")
         print("   ✅ Intégration mark_received() - Rafraîchissement auto")
@@ -137,8 +141,11 @@ def test_reception_and_colors():
     finally:
         conn.close()
 
-    print(f"\n🎉 Test terminé avec succès !")
-    print("💡 L'application est maintenant prête avec le rafraîchissement automatique et la coloration cohérente des statuts.")
+    print("\n🎉 Test terminé avec succès !")
+    print(
+        "💡 L'application est maintenant prête avec le rafraîchissement automatique et la coloration cohérente des statuts."
+    )
+
 
 if __name__ == "__main__":
     test_reception_and_colors()

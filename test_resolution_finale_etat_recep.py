@@ -5,8 +5,10 @@ Valide la correction complète des noms de colonnes dans tous les repositories
 """
 
 import sys
-import os
-sys.path.append('.')
+
+
+sys.path.append(".")
+
 
 def test_repository_column_mapping_final():
     """Test final du mapping des colonnes dans tous les repositories"""
@@ -18,7 +20,7 @@ def test_repository_column_mapping_final():
     print("-" * 50)
 
     try:
-        with open("repository_local.py", "r", encoding="utf-8") as f:
+        with open("repository_local.py", encoding="utf-8") as f:
             repo_content = f.read()
     except Exception as e:
         print(f"❌ Impossible de lire repository_local.py: {e}")
@@ -43,7 +45,7 @@ def test_repository_column_mapping_final():
     print("-" * 55)
 
     try:
-        with open("src/data/local_repository.py", "r", encoding="utf-8") as f:
+        with open("src/data/local_repository.py", encoding="utf-8") as f:
             src_repo_content = f.read()
     except Exception as e:
         print(f"❌ Impossible de lire src/data/local_repository.py: {e}")
@@ -66,14 +68,15 @@ def test_repository_column_mapping_final():
 
     return True
 
+
 def test_main_app_interface_consistency():
     """Test cohérence de l'interface main_app.py avec les repositories"""
 
-    print(f"\n📱 Test 3: Cohérence Interface main_app.py")
+    print("\n📱 Test 3: Cohérence Interface main_app.py")
     print("-" * 45)
 
     try:
-        with open("main_app.py", "r", encoding="utf-8") as f:
+        with open("main_app.py", encoding="utf-8") as f:
             main_content = f.read()
     except Exception as e:
         print(f"❌ Impossible de lire main_app.py: {e}")
@@ -84,8 +87,14 @@ def test_main_app_interface_consistency():
         ("Updates dict quantite_recue", '"quantite_recue": qrec_safe' in main_content),
         ("Updates dict etat_reception", '"etat_reception": etat' in main_content),
         ("Updates dict commentaire_reception", '"commentaire_reception": comment' in main_content),
-        ("Message colonnes attendues", "quantite_recue, etat_reception, commentaire_reception" in main_content),
-        ("Rafraîchissement forcé", "_populate_list()    # ← Déclenche _calculate_official_status" in main_content),
+        (
+            "Message colonnes attendues",
+            "quantite_recue, etat_reception, commentaire_reception" in main_content,
+        ),
+        (
+            "Rafraîchissement forcé",
+            "_populate_list()    # ← Déclenche _calculate_official_status" in main_content,
+        ),
     ]
 
     for desc, check in interface_checks:
@@ -96,10 +105,11 @@ def test_main_app_interface_consistency():
 
     return True
 
+
 def test_status_calculation_workflow():
     """Test du workflow complet de calcul de statut"""
 
-    print(f"\n🔄 Test 4: Workflow Calcul Statut Complet")
+    print("\n🔄 Test 4: Workflow Calcul Statut Complet")
     print("-" * 45)
 
     workflow_scenarios = [
@@ -109,7 +119,7 @@ def test_status_calculation_workflow():
             "qte_recue": 10,
             "etat_reception": "Conforme",
             "ecart_attendu": 0,
-            "statut_attendu": "Clôturé"
+            "statut_attendu": "Clôturé",
         },
         {
             "description": "Réception incomplète",
@@ -117,7 +127,7 @@ def test_status_calculation_workflow():
             "qte_recue": 8,
             "etat_reception": "Conforme",
             "ecart_attendu": 2,
-            "statut_attendu": "Action requise"
+            "statut_attendu": "Action requise",
         },
         {
             "description": "Réception endommagée",
@@ -125,7 +135,7 @@ def test_status_calculation_workflow():
             "qte_recue": 10,
             "etat_reception": "Endommagé",
             "ecart_attendu": 0,
-            "statut_attendu": "Action requise"
+            "statut_attendu": "Action requise",
         },
         {
             "description": "Sur-réception",
@@ -133,8 +143,8 @@ def test_status_calculation_workflow():
             "qte_recue": 12,
             "etat_reception": "Conforme",
             "ecart_attendu": -2,
-            "statut_attendu": "Action requise"
-        }
+            "statut_attendu": "Action requise",
+        },
     ]
 
     print("   🧮 Scénarios de Calcul de Statut:")
@@ -147,31 +157,40 @@ def test_status_calculation_workflow():
         statut_ok = statut_calc == scenario["statut_attendu"]
 
         status = "✅" if ecart_ok and statut_ok else "❌"
-        print(f"     {status} {scenario['description']}: {qp}-{qr}={ecart_calc}, état='{etat}' → '{statut_calc}'")
+        print(
+            f"     {status} {scenario['description']}: {qp}-{qr}={ecart_calc}, état='{etat}' → '{statut_calc}'"
+        )
 
         if not (ecart_ok and statut_ok):
             return False
 
     return True
 
+
 def test_error_handling_robustness():
     """Test de la robustesse de la gestion d'erreurs"""
 
-    print(f"\n🛡️  Test 5: Robustesse Gestion d'Erreurs")
+    print("\n🛡️  Test 5: Robustesse Gestion d'Erreurs")
     print("-" * 45)
 
     try:
-        with open("main_app.py", "r", encoding="utf-8") as f:
+        with open("main_app.py", encoding="utf-8") as f:
             main_content = f.read()
     except Exception as e:
         print(f"❌ Impossible de lire main_app.py: {e}")
         return False
 
     error_handling_features = [
-        ("Double try/except", "# === GARDE-FOU ULTIME - AUCUN PLANTAGE POSSIBLE ===" in main_content),
-        ("Message colonnes critique", "Erreur critique de réception. Vérifiez les noms de colonnes" in main_content),
+        (
+            "Double try/except",
+            "# === GARDE-FOU ULTIME - AUCUN PLANTAGE POSSIBLE ===" in main_content,
+        ),
+        (
+            "Message colonnes critique",
+            "Erreur critique de réception. Vérifiez les noms de colonnes" in main_content,
+        ),
         ("Interface détection", "Repository' if hasattr(self._data_layer" in main_content),
-        ("Logging détaillé", "logger.error(f\"ERREUR CRITIQUE GLOBALE" in main_content),
+        ("Logging détaillé", 'logger.error(f"ERREUR CRITIQUE GLOBALE' in main_content),
         ("Application stable", "L'application reste stable" in main_content),
         ("Rafraîchissement protected", "except Exception as refresh_e:" in main_content),
     ]
@@ -184,24 +203,25 @@ def test_error_handling_robustness():
 
     return True
 
+
 def test_column_name_consistency_global():
     """Test global de cohérence des noms de colonnes"""
 
-    print(f"\n📋 Test 6: Cohérence Globale Noms de Colonnes")
+    print("\n📋 Test 6: Cohérence Globale Noms de Colonnes")
     print("-" * 50)
 
     # Colonnes standardisées (forme finale)
     standard_columns = {
         "quantite_recue": "Quantité reçue (standardisée)",
         "etat_reception": "État de réception (standardisé)",
-        "commentaire_reception": "Commentaire réception (standardisé)"
+        "commentaire_reception": "Commentaire réception (standardisé)",
     }
 
     # Anciens noms problématiques (à éviter)
     deprecated_columns = {
         "qte_recue": "Ancien nom raccourci",
         "etat_recep": "Ancien nom tronqué",
-        "commentaire_recep": "Ancien nom tronqué"
+        "commentaire_recep": "Ancien nom tronqué",
     }
 
     print("   ✅ Colonnes Standardisées (Formes Finales):")
@@ -212,13 +232,14 @@ def test_column_name_consistency_global():
     for col, desc in deprecated_columns.items():
         print(f"     ✗ {col}: {desc}")
 
-    print(f"\n   🎯 Garantie de Cohérence:")
-    print(f"     • Interface main_app.py → Utilise noms standardisés")
-    print(f"     • Repository local → SQL avec noms standardisés")
-    print(f"     • Repository src → Mapping avec noms standardisés")
-    print(f"     • Support rétrocompatibilité → Anciens noms acceptés en lecture")
+    print("\n   🎯 Garantie de Cohérence:")
+    print("     • Interface main_app.py → Utilise noms standardisés")
+    print("     • Repository local → SQL avec noms standardisés")
+    print("     • Repository src → Mapping avec noms standardisés")
+    print("     • Support rétrocompatibilité → Anciens noms acceptés en lecture")
 
     return True
+
 
 if __name__ == "__main__":
     print("🎯 VALIDATION FINALE - Dépendance 'etat_recep' RÉSOLUE")
@@ -229,7 +250,7 @@ if __name__ == "__main__":
         test_main_app_interface_consistency,
         test_status_calculation_workflow,
         test_error_handling_robustness,
-        test_column_name_consistency_global
+        test_column_name_consistency_global,
     ]
 
     passed = 0
@@ -242,31 +263,33 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"❌ Erreur dans {test_func.__name__}: {e}")
 
-    print(f"\n" + "=" * 65)
+    print("\n" + "=" * 65)
     if passed == total:
         print("🎉 TOUS LES TESTS RÉUSSIS !")
         print("   La dépendance 'etat_recep' est ENTIÈREMENT RÉSOLUE !")
 
-        print(f"\n✅ CORRECTIONS APPLIQUÉES:")
+        print("\n✅ CORRECTIONS APPLIQUÉES:")
         print("   • repository_local.py → Déjà correct (etat_reception)")
         print("   • src/data/local_repository.py → Corrigé (qte_recue → quantite_recue)")
-        print("   • src/data/local_repository.py → Corrigé (commentaire_recp → commentaire_reception)")
+        print(
+            "   • src/data/local_repository.py → Corrigé (commentaire_recp → commentaire_reception)"
+        )
         print("   • main_app.py → Interface cohérente avec noms standardisés")
 
-        print(f"\n🛡️  ROBUSTESSE GARANTIE:")
+        print("\n🛡️  ROBUSTESSE GARANTIE:")
         print("   • Double try/catch → Aucun plantage possible")
         print("   • Support rétrocompatibilité → Anciens noms acceptés")
         print("   • Messages d'erreur → Diagnostics détaillés")
         print("   • Rafraîchissement forcé → Statut mis à jour automatiquement")
 
-        print(f"\n🎯 WORKFLOW FINALISÉ:")
+        print("\n🎯 WORKFLOW FINALISÉ:")
         print("   1. Sélection envoi → Validation sécurisée")
         print("   2. Saisie réception → Conversion robuste")
         print("   3. Mise à jour DB → Noms colonnes corrects")
         print("   4. Calcul statut → _calculate_official_status automatique")
         print("   5. Affichage → Couleurs selon écart (Vert/Orange)")
 
-        print(f"\n🚀 PRÊT POUR TEST UTILISATEUR FINAL:")
+        print("\n🚀 PRÊT POUR TEST UTILISATEUR FINAL:")
         print("   La réception peut maintenant s'exécuter SANS ERREUR !")
         print("   Le statut se mettra à jour AUTOMATIQUEMENT !")
 
@@ -274,4 +297,4 @@ if __name__ == "__main__":
         print(f"❌ {total - passed}/{total} tests ont échoué")
         print("   Vérifier les corrections dans les fichiers repository")
 
-    print(f"\n💡 La fonction 'Marquer reçu' est maintenant FINALISÉE !")
+    print("\n💡 La fonction 'Marquer reçu' est maintenant FINALISÉE !")

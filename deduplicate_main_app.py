@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Déduplication et nettoyage agressif de main_app.py
 Objectif: Ramener de ~20k lignes à ~4k lignes maximum
 """
 
 import re
-from collections import defaultdict
+
 
 def deduplicate_main_app():
     """Supprime les duplications et nettoie main_app.py"""
@@ -16,7 +15,7 @@ def deduplicate_main_app():
 
     try:
         # Lecture du fichier
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             lines = f.readlines()
 
         original_count = len(lines)
@@ -28,7 +27,7 @@ def deduplicate_main_app():
         empty_count = 0
 
         for line in lines:
-            if line.strip() == '':
+            if line.strip() == "":
                 empty_count += 1
                 if empty_count <= 2:  # Max 2 lignes vides consécutives
                     cleaned_lines.append(line)
@@ -52,15 +51,20 @@ def deduplicate_main_app():
             line = lines[i]
 
             # Détecter les définitions de fonction
-            func_match = re.match(r'^(\s*)def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(', line)
+            func_match = re.match(r"^(\s*)def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(", line)
             if func_match:
                 indent, func_name = func_match.groups()
                 indent_level = len(indent)
 
                 # Fonctions critiques à garder (première occurrence seulement)
                 critical_functions = {
-                    '__init__', 'get_all_envois', 'create_envoi', 'update_envoi',
-                    'delete_envoi', 'paintEvent', '_primary_btn'
+                    "__init__",
+                    "get_all_envois",
+                    "create_envoi",
+                    "update_envoi",
+                    "delete_envoi",
+                    "paintEvent",
+                    "_primary_btn",
                 }
 
                 if func_name in critical_functions:
@@ -83,8 +87,8 @@ def deduplicate_main_app():
                     i += len(function_block)
 
             # Détecter les définitions de classe
-            elif re.match(r'^(\s*)class\s+([a-zA-Z_][a-zA-Z0-9_]*)', line):
-                class_match = re.match(r'^(\s*)class\s+([a-zA-Z_][a-zA-Z0-9_]*)', line)
+            elif re.match(r"^(\s*)class\s+([a-zA-Z_][a-zA-Z0-9_]*)", line):
+                class_match = re.match(r"^(\s*)class\s+([a-zA-Z_][a-zA-Z0-9_]*)", line)
                 indent, class_name = class_match.groups()
                 indent_level = len(indent)
 
@@ -108,12 +112,12 @@ def deduplicate_main_app():
         lines = final_lines
 
         # Étape 3: Déduplication des imports
-        print(f"\n📦 Étape 3: Déduplication des imports...")
+        print("\n📦 Étape 3: Déduplication des imports...")
         seen_imports = set()
         deduplicated_lines = []
 
         for line in lines:
-            if line.strip().startswith(('import ', 'from ')):
+            if line.strip().startswith(("import ", "from ")):
                 if line.strip() not in seen_imports:
                     seen_imports.add(line.strip())
                     deduplicated_lines.append(line)
@@ -124,40 +128,41 @@ def deduplicate_main_app():
         lines = deduplicated_lines
 
         # Étape 4: Nettoyage final
-        print(f"\n🎯 Étape 4: Nettoyage final...")
+        print("\n🎯 Étape 4: Nettoyage final...")
 
         # Suppression des lignes vides en début/fin de fichier
-        while lines and lines[0].strip() == '':
+        while lines and lines[0].strip() == "":
             lines.pop(0)
-        while lines and lines[-1].strip() == '':
+        while lines and lines[-1].strip() == "":
             lines.pop()
 
         # Uniformisation de l'encodage
-        final_content = ''.join(lines)
+        final_content = "".join(lines)
 
         # Sauvegarde
-        with open('main_app.py', 'w', encoding='utf-8', newline='\n') as f:
+        with open("main_app.py", "w", encoding="utf-8", newline="\n") as f:
             f.write(final_content)
 
         final_count = len(lines)
         reduction = original_count - final_count
         reduction_percent = (reduction / original_count) * 100
 
-        print(f"\n✅ DÉDUPLICATION TERMINÉE:")
+        print("\n✅ DÉDUPLICATION TERMINÉE:")
         print(f"   • Lignes originales: {original_count:,}")
         print(f"   • Lignes finales: {final_count:,}")
         print(f"   • Lignes supprimées: {reduction:,} ({reduction_percent:.1f}%)")
 
         if final_count <= 4000:
-            print(f"   🎉 OBJECTIF ATTEINT: Fichier ramené sous 4000 lignes !")
+            print("   🎉 OBJECTIF ATTEINT: Fichier ramené sous 4000 lignes !")
         else:
-            print(f"   ⚠️ Encore trop volumineux, déduplication supplémentaire nécessaire")
+            print("   ⚠️ Encore trop volumineux, déduplication supplémentaire nécessaire")
 
         return True
 
     except Exception as e:
         print(f"❌ Erreur lors de la déduplication: {e}")
         return False
+
 
 def extract_function_block(lines, start_idx, base_indent):
     """Extrait un bloc de fonction complet"""
@@ -168,7 +173,7 @@ def extract_function_block(lines, start_idx, base_indent):
         line = lines[i]
 
         # Si ligne vide, on continue
-        if line.strip() == '':
+        if line.strip() == "":
             block.append(line)
             i += 1
             continue
@@ -185,9 +190,11 @@ def extract_function_block(lines, start_idx, base_indent):
 
     return block
 
+
 def extract_class_block(lines, start_idx, base_indent):
     """Extrait un bloc de classe complet"""
     return extract_function_block(lines, start_idx, base_indent)
+
 
 if __name__ == "__main__":
     deduplicate_main_app()

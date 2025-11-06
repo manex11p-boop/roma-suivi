@@ -1,21 +1,22 @@
 import logging
 import sys
-import os
+
 
 # Configuration du logging DEBUG
 logging.basicConfig(
     level=logging.DEBUG,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler('reference_debug.log', mode='w')
-    ]
+        logging.FileHandler("reference_debug.log", mode="w"),
+    ],
 )
 
 # Ajouter le répertoire courant au path
-sys.path.insert(0, '.')
+sys.path.insert(0, ".")
 
 from src.data.local_repository import LocalRepository
+
 
 def test_reference_flow():
     """Test le flux référence avec logging DEBUG"""
@@ -30,7 +31,7 @@ def test_reference_flow():
         "expediteur": "Test Exp",
         "destinataire": "Test Dest",
         "quantite_prevue": 42,
-        "statut": "En cours"
+        "statut": "En cours",
     }
 
     print("1. Création d'envoi avec référence 'MANUAL-REF-77'...")
@@ -57,7 +58,8 @@ def test_reference_flow():
         print("   ❌ Envoi avec référence 'MANUAL-REF-77' non trouvé")
         return False
 
+
 if __name__ == "__main__":
     success = test_reference_flow()
-    print(f"\nConsultez 'reference_debug.log' pour les logs détaillés.")
+    print("\nConsultez 'reference_debug.log' pour les logs détaillés.")
     sys.exit(0 if success else 1)

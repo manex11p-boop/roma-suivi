@@ -1,11 +1,14 @@
 """
 Test minimal pour vérifier le flux référence : Form → DataLayer → Table Display
 """
-import pytest
-import tempfile
+
 import os
 import sys
+import tempfile
 from pathlib import Path
+
+import pytest
+
 
 # Ajouter le répertoire parent au path pour imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -19,16 +22,18 @@ class TestReferenceWire:
     @pytest.fixture
     def temp_db_path(self):
         """Crée une base SQLite temporaire avec la table envois pour les tests"""
-        with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
             db_path = tmp.name
 
         # Créer la table envois avec le schéma utilisé par l'application
         import sqlite3
+
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
         # Table avec toutes les colonnes utilisées par LocalRepository
-        cursor.execute("""
+        cursor.execute(
+            """
             CREATE TABLE envois (
                 id TEXT PRIMARY KEY,
                 ref TEXT DEFAULT '',
@@ -59,7 +64,8 @@ class TestReferenceWire:
                 deleted_at REAL DEFAULT NULL,
                 device_id TEXT DEFAULT 'local'
             )
-        """)
+        """
+        )
 
         conn.commit()
         conn.close()
@@ -91,7 +97,7 @@ class TestReferenceWire:
             "expediteur": "Exp Test",
             "destinataire": "Dest Test",
             "quantite_prevue": 10,
-            "statut": "En préparation"
+            "statut": "En préparation",
         }
 
         # Act 1 - Créer l'envoi via DataLayer
@@ -111,11 +117,14 @@ class TestReferenceWire:
 
         # Vérification clé : la référence doit être présente avec la bonne valeur
         assert "reference" in created_envoi, "La clé 'reference' doit être présente"
-        assert created_envoi["reference"] == "UT-REF-001", \
-            f"Référence attendue: 'UT-REF-001', trouvée: '{created_envoi.get('reference')}'"
+        assert (
+            created_envoi["reference"] == "UT-REF-001"
+        ), f"Référence attendue: 'UT-REF-001', trouvée: '{created_envoi.get('reference')}'"
 
         # Vérifications bonus pour s'assurer que le mapping type fonctionne aussi
-        assert "type_envoi" in created_envoi, "Mapping type→type_envoi doit fonctionner (normalizers.py)"
+        assert (
+            "type_envoi" in created_envoi
+        ), "Mapping type→type_envoi doit fonctionner (normalizers.py)"
         assert created_envoi["type_envoi"] == "Colis", "Type doit être mappé correctement"
 
     def test_reference_empty_handling(self, data_layer):
@@ -127,7 +136,7 @@ class TestReferenceWire:
             "expediteur": "Exp",
             "destinataire": "Dest",
             "quantite_prevue": 5,
-            "statut": "En cours"
+            "statut": "En cours",
         }
 
         envoi_id = data_layer.create_envoi(payload_no_ref)
@@ -151,7 +160,7 @@ class TestReferenceWire:
             "expediteur": "Exp",
             "destinataire": "Dest",
             "quantite_prevue": 1,
-            "statut": "Expédié"
+            "statut": "Expédié",
         }
 
         envoi_id = data_layer.create_envoi(payload)
@@ -159,5 +168,6 @@ class TestReferenceWire:
 
         created_envoi = next((e for e in envois if e.get("id") == envoi_id), None)
         assert created_envoi is not None
-        assert created_envoi["reference"] == special_ref, \
-            "Références avec caractères spéciaux doivent être préservées"
+        assert (
+            created_envoi["reference"] == special_ref
+        ), "Références avec caractères spéciaux doivent être préservées"

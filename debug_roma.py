@@ -1,6 +1,7 @@
 import sqlite3
 
-conn = sqlite3.connect('data/roma.db')
+
+conn = sqlite3.connect("data/roma.db")
 cursor = conn.cursor()
 
 # Vérifier le schéma
@@ -13,7 +14,7 @@ for col in columns:
     print(f"{pos:2d}: {name} ({col_type})")
 
 # Vérifier si type_envoi existe
-type_envoi_exists = any(col[1] == 'type_envoi' for col in columns)
+type_envoi_exists = any(col[1] == "type_envoi" for col in columns)
 print(f"\nColonne 'type_envoi' existe: {type_envoi_exists}")
 
 conn.close()

@@ -426,6 +426,65 @@
 				"test_ref_probe_simple.py"
 			],
 			"group": "test"
+		},
+		{
+			"label": "Dev: Reset & Seed (3 rows)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/dev_seed_small.py",
+				"--reset",
+				"--count",
+				"3"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"APP_ENV": "dev"
+				}
+			},
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": true,
+				"panel": "shared"
+			},
+			"problemMatcher": [],
+			"detail": "Supprime toutes les lignes et insère 3 démos (références DEMO-001…003)"
+		},
+		{
+			"label": "Dev: Seed only (3 rows)",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"scripts/dev_seed_small.py",
+				"--count",
+				"3"
+			],
+			"options": {
+				"cwd": "${workspaceFolder}",
+				"env": {
+					"APP_ENV": "dev"
+				}
+			},
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared"
+			},
+			"problemMatcher": [],
+			"detail": "Insère 3 lignes de démonstration sans supprimer l'existant"
+		},
+		{
+			"label": "Quick Check: count + refs",
+			"type": "shell",
+			"command": "${config:python.defaultInterpreterPath}",
+			"args": [
+				"-c",
+				"from pathlib import Path; from src.config import DB_PATH; from src.data.local_repository import LocalRepository; r=LocalRepository(str(Path(DB_PATH))); rows=r.get_all_envois(); print('COUNT', len(rows)); print([e.get('reference') for e in rows[:5]])"
+			],
+			"group": "test"
 		}
 	]
 }

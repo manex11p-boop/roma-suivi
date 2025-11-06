@@ -3,9 +3,9 @@
 Script de test pour vérifier l'application des couleurs de statut
 """
 
-import sys
 import os
 import sqlite3
+
 
 def test_status_colors():
     """Test les couleurs de statut dans l'application"""
@@ -57,13 +57,11 @@ def test_status_colors():
             else:
                 return "En attente", "#FF9506", "#FFFFFF"  # Défaut orange
 
-        except Exception as e:
+        except Exception:
             return "En attente", "#FF9506", "#FFFFFF"
 
     # Créer un mapping d'index simple
-    idx = {
-        "id": 0, "statut": 7, "ecart": 13, "quantite_prevue": 8, "quantite_recue": 9
-    }
+    idx = {"id": 0, "statut": 7, "ecart": 13, "quantite_prevue": 8, "quantite_recue": 9}
 
     # Tester sur les 10 premiers envois
     print("\n=== APERÇU DES STATUTS ET COULEURS ===")
@@ -75,7 +73,9 @@ def test_status_colors():
         statut_original = str(envoi[7]) if len(envoi) > 7 else "N/A"
         ecart = float(envoi[13]) if len(envoi) > 13 and envoi[13] else 0.0
 
-        print(f"Envoi {envoi_id:>3s}: {statut_original:12s} -> {status_text:15s} (écart: {ecart:+6.2f}) | Couleur: {bg_color}")
+        print(
+            f"Envoi {envoi_id:>3s}: {statut_original:12s} -> {status_text:15s} (écart: {ecart:+6.2f}) | Couleur: {bg_color}"
+        )
 
     print("\n=== DISTRIBUTION DES STATUTS ===")
     status_count = {}
@@ -88,6 +88,7 @@ def test_status_colors():
 
     print("\n✅ Test des couleurs de statut terminé")
     conn.close()
+
 
 if __name__ == "__main__":
     test_status_colors()

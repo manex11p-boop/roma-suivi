@@ -1,0 +1,13 @@
+# Normalize line endings for Python files
+*.py text eol=lf
+
+# Normalize line endings for config files
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+
+# Preserve Windows line endings for batch files
+*.bat text eol=crlf
+*.ps1 text eol=crlf

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Déduplication précise et complète de main_app.py
 Suppression définitive de TOUTES les duplications
@@ -8,6 +7,7 @@ Suppression définitive de TOUTES les duplications
 import re
 from collections import OrderedDict
 
+
 def aggressive_deduplication():
     """Suppression complète et définitive des duplications"""
 
@@ -15,10 +15,10 @@ def aggressive_deduplication():
     print("=" * 50)
 
     try:
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             content = f.read()
 
-        lines = content.split('\n')
+        lines = content.split("\n")
         original_count = len(lines)
         print(f"📊 Lignes avant traitement: {original_count}")
 
@@ -26,47 +26,57 @@ def aggressive_deduplication():
         print("\n🔍 Identification des sections principales...")
 
         # Structure cible du fichier final
-        final_sections = OrderedDict([
-            ('header', []),           # Imports et constantes
-            ('utilities', []),        # Fonctions utilitaires
-            ('firebase', []),         # Classe FirebaseManager (une seule)
-            ('ui_components', []),    # Classes UI (une seule de chaque)
-            ('main_window', []),      # Classe MainWindow (une seule)
-            ('main', [])             # Point d'entrée
-        ])
+        final_sections = OrderedDict(
+            [
+                ("header", []),  # Imports et constantes
+                ("utilities", []),  # Fonctions utilitaires
+                ("firebase", []),  # Classe FirebaseManager (une seule)
+                ("ui_components", []),  # Classes UI (une seule de chaque)
+                ("main_window", []),  # Classe MainWindow (une seule)
+                ("main", []),  # Point d'entrée
+            ]
+        )
 
         # Tracking des définitions déjà gardées
         kept_functions = set()
         kept_classes = set()
 
         i = 0
-        current_section = 'header'
+        current_section = "header"
 
         while i < len(lines):
             line = lines[i]
 
             # Imports et constantes → header
-            if (line.strip().startswith(('import ', 'from ', '#')) or
-                re.match(r'^[A-Z_]+ = ', line.strip()) or
-                line.strip() == '' and current_section == 'header'):
-                final_sections['header'].append(line)
+            if (
+                line.strip().startswith(("import ", "from ", "#"))
+                or re.match(r"^[A-Z_]+ = ", line.strip())
+                or line.strip() == ""
+                and current_section == "header"
+            ):
+                final_sections["header"].append(line)
                 i += 1
                 continue
 
             # Fonctions utilitaires
-            func_match = re.match(r'^def\s+([a-zA-Z_][a-zA-Z0-9_]*)', line)
+            func_match = re.match(r"^def\s+([a-zA-Z_][a-zA-Z0-9_]*)", line)
             if func_match:
                 func_name = func_match.group(1)
 
                 # Fonctions utilitaires spécifiques (une seule occurrence)
                 utility_functions = {
-                    'normalize_status', 'safe_get_column', 'add_eye_inside',
-                    'get_all_envois', 'create_envoi', 'update_envoi', 'delete_envoi'
+                    "normalize_status",
+                    "safe_get_column",
+                    "add_eye_inside",
+                    "get_all_envois",
+                    "create_envoi",
+                    "update_envoi",
+                    "delete_envoi",
                 }
 
                 if func_name in utility_functions and func_name not in kept_functions:
                     func_block = extract_block(lines, i, get_indent_level(line))
-                    final_sections['utilities'].extend(func_block)
+                    final_sections["utilities"].extend(func_block)
                     kept_functions.add(func_name)
                     i += len(func_block)
                     print(f"   ✅ Gardé fonction utilitaire: {func_name}")
@@ -79,7 +89,7 @@ def aggressive_deduplication():
                     # Fonction non critique - on garde une seule fois
                     if func_name not in kept_functions:
                         func_block = extract_block(lines, i, get_indent_level(line))
-                        final_sections['utilities'].extend(func_block)
+                        final_sections["utilities"].extend(func_block)
                         kept_functions.add(func_name)
                         i += len(func_block)
                     else:
@@ -89,7 +99,7 @@ def aggressive_deduplication():
                 continue
 
             # Classes
-            class_match = re.match(r'^class\s+([a-zA-Z_][a-zA-Z0-9_]*)', line)
+            class_match = re.match(r"^class\s+([a-zA-Z_][a-zA-Z0-9_]*)", line)
             if class_match:
                 class_name = class_match.group(1)
 
@@ -97,12 +107,12 @@ def aggressive_deduplication():
                     class_block = extract_block(lines, i, get_indent_level(line))
 
                     # Classification des classes
-                    if class_name == 'FirebaseManager':
-                        final_sections['firebase'].extend(class_block)
-                    elif class_name == 'MainWindow':
-                        final_sections['main_window'].extend(class_block)
+                    if class_name == "FirebaseManager":
+                        final_sections["firebase"].extend(class_block)
+                    elif class_name == "MainWindow":
+                        final_sections["main_window"].extend(class_block)
                     else:
-                        final_sections['ui_components'].extend(class_block)
+                        final_sections["ui_components"].extend(class_block)
 
                     kept_classes.add(class_name)
                     i += len(class_block)
@@ -115,28 +125,28 @@ def aggressive_deduplication():
                 continue
 
             # Point d'entrée principal
-            if line.strip().startswith('if __name__'):
+            if line.strip().startswith("if __name__"):
                 main_block = extract_main_block(lines, i)
-                final_sections['main'].extend(main_block)
+                final_sections["main"].extend(main_block)
                 i += len(main_block)
-                print(f"   ✅ Gardé point d'entrée principal")
+                print("   ✅ Gardé point d'entrée principal")
                 continue
 
             # Ligne normale dans la section courante
-            if current_section == 'header':
-                final_sections['header'].append(line)
+            if current_section == "header":
+                final_sections["header"].append(line)
 
             i += 1
 
         # Étape 2: Reconstruction du fichier optimisé
-        print(f"\n🏗️ Reconstruction du fichier optimisé...")
+        print("\n🏗️ Reconstruction du fichier optimisé...")
 
         final_lines = []
 
         # Header avec déduplication des imports
         seen_imports = set()
-        for line in final_sections['header']:
-            if line.strip().startswith(('import ', 'from ')):
+        for line in final_sections["header"]:
+            if line.strip().startswith(("import ", "from ")):
                 if line.strip() not in seen_imports:
                     seen_imports.add(line.strip())
                     final_lines.append(line)
@@ -144,38 +154,38 @@ def aggressive_deduplication():
                 final_lines.append(line)
 
         # Séparateur
-        final_lines.extend(['', '# --- Fonctions Utilitaires ---', ''])
-        final_lines.extend(final_sections['utilities'])
+        final_lines.extend(["", "# --- Fonctions Utilitaires ---", ""])
+        final_lines.extend(final_sections["utilities"])
 
-        if final_sections['firebase']:
-            final_lines.extend(['', '# --- Firebase Manager ---', ''])
-            final_lines.extend(final_sections['firebase'])
+        if final_sections["firebase"]:
+            final_lines.extend(["", "# --- Firebase Manager ---", ""])
+            final_lines.extend(final_sections["firebase"])
 
-        if final_sections['ui_components']:
-            final_lines.extend(['', '# --- Composants UI ---', ''])
-            final_lines.extend(final_sections['ui_components'])
+        if final_sections["ui_components"]:
+            final_lines.extend(["", "# --- Composants UI ---", ""])
+            final_lines.extend(final_sections["ui_components"])
 
-        if final_sections['main_window']:
-            final_lines.extend(['', '# --- Fenêtre Principale ---', ''])
-            final_lines.extend(final_sections['main_window'])
+        if final_sections["main_window"]:
+            final_lines.extend(["", "# --- Fenêtre Principale ---", ""])
+            final_lines.extend(final_sections["main_window"])
 
-        if final_sections['main']:
-            final_lines.extend(['', '# --- Point d\'Entrée ---', ''])
-            final_lines.extend(final_sections['main'])
+        if final_sections["main"]:
+            final_lines.extend(["", "# --- Point d'Entrée ---", ""])
+            final_lines.extend(final_sections["main"])
 
         # Nettoyage final
         final_lines = clean_excessive_empty_lines(final_lines)
 
         # Sauvegarde
-        final_content = '\n'.join(final_lines)
-        with open('main_app.py', 'w', encoding='utf-8', newline='\n') as f:
+        final_content = "\n".join(final_lines)
+        with open("main_app.py", "w", encoding="utf-8", newline="\n") as f:
             f.write(final_content)
 
         final_count = len(final_lines)
         reduction = original_count - final_count
         reduction_percent = (reduction / original_count) * 100
 
-        print(f"\n✅ DÉDUPLICATION COMPLÈTE TERMINÉE:")
+        print("\n✅ DÉDUPLICATION COMPLÈTE TERMINÉE:")
         print(f"   • Lignes originales: {original_count:,}")
         print(f"   • Lignes finales: {final_count:,}")
         print(f"   • Lignes supprimées: {reduction:,} ({reduction_percent:.1f}%)")
@@ -183,19 +193,22 @@ def aggressive_deduplication():
         print(f"   • Classes uniques conservées: {len(kept_classes)}")
 
         if final_count <= 4000:
-            print(f"   🎉 OBJECTIF ATTEINT: Fichier sous 4000 lignes !")
+            print("   🎉 OBJECTIF ATTEINT: Fichier sous 4000 lignes !")
 
         return True
 
     except Exception as e:
         print(f"❌ Erreur: {e}")
         import traceback
+
         traceback.print_exc()
         return False
+
 
 def get_indent_level(line):
     """Retourne le niveau d'indentation d'une ligne"""
     return len(line) - len(line.lstrip())
+
 
 def extract_block(lines, start_idx, base_indent):
     """Extrait un bloc complet (fonction/classe) avec gestion correcte de l'indentation"""
@@ -225,6 +238,7 @@ def extract_block(lines, start_idx, base_indent):
 
     return block
 
+
 def extract_main_block(lines, start_idx):
     """Extrait le bloc if __name__ == '__main__'"""
     block = []
@@ -235,6 +249,7 @@ def extract_main_block(lines, start_idx):
         i += 1
 
     return block
+
 
 def clean_excessive_empty_lines(lines):
     """Limite les lignes vides consécutives à 2 maximum"""
@@ -251,6 +266,7 @@ def clean_excessive_empty_lines(lines):
             cleaned.append(line)
 
     return cleaned
+
 
 if __name__ == "__main__":
     aggressive_deduplication()

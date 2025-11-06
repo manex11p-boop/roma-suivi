@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 fix_null_dates.py - Script idempotent pour ajouter deleted_at et logger les références NULL
 
@@ -20,7 +19,7 @@ import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import List, Tuple
+
 
 # Configuration des chemins
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -75,7 +74,7 @@ def add_deleted_at_column(cursor: sqlite3.Cursor) -> bool:
         raise
 
 
-def check_null_references(cursor: sqlite3.Cursor) -> List[str]:
+def check_null_references(cursor: sqlite3.Cursor) -> list[str]:
     """Trouve tous les enregistrements avec reference NULL ou vide"""
 
     # Vérifier d'abord si la colonne reference existe
@@ -86,11 +85,13 @@ def check_null_references(cursor: sqlite3.Cursor) -> List[str]:
 
     try:
         # Rechercher les références NULL ou vides
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT id, reference, description, statut
             FROM envois
             WHERE reference IS NULL OR reference = '' OR TRIM(reference) = ''
-        """)
+        """
+        )
 
         null_refs = cursor.fetchall()
 
@@ -101,12 +102,18 @@ def check_null_references(cursor: sqlite3.Cursor) -> List[str]:
         print(f"⚠️  {len(null_refs)} enregistrement(s) avec référence NULL/vide trouvé(s)")
 
         # Logger chaque enregistrement
-        log_warning(f"DATA_CHECK: Début vérification - {len(null_refs)} références NULL/vides détectées")
+        log_warning(
+            f"DATA_CHECK: Début vérification - {len(null_refs)} références NULL/vides détectées"
+        )
 
         for record in null_refs:
             envoi_id, reference, description, statut = record
             ref_display = reference if reference else "(NULL/vide)"
-            desc_short = (description[:30] + "...") if description and len(description) > 30 else (description or "(pas de description)")
+            desc_short = (
+                (description[:30] + "...")
+                if description and len(description) > 30
+                else (description or "(pas de description)")
+            )
 
             warning_msg = f"NULL_REFERENCE: ID={envoi_id}, ref={ref_display}, desc={desc_short}, statut={statut}"
             log_warning(warning_msg)
@@ -130,31 +137,33 @@ def get_database_stats(cursor: sqlite3.Cursor) -> dict:
     try:
         # Nombre total d'envois
         cursor.execute("SELECT COUNT(*) FROM envois")
-        stats['total_envois'] = cursor.fetchone()[0]
+        stats["total_envois"] = cursor.fetchone()[0]
 
         # Nombre d'envois avec deleted_at NULL (actifs)
         if check_column_exists(cursor, "envois", "deleted_at"):
             cursor.execute("SELECT COUNT(*) FROM envois WHERE deleted_at IS NULL")
-            stats['envois_actifs'] = cursor.fetchone()[0]
+            stats["envois_actifs"] = cursor.fetchone()[0]
             cursor.execute("SELECT COUNT(*) FROM envois WHERE deleted_at IS NOT NULL")
-            stats['envois_supprimes'] = cursor.fetchone()[0]
+            stats["envois_supprimes"] = cursor.fetchone()[0]
         else:
-            stats['envois_actifs'] = stats['total_envois']
-            stats['envois_supprimes'] = 0
+            stats["envois_actifs"] = stats["total_envois"]
+            stats["envois_supprimes"] = 0
 
         # Nombre d'envois avec référence NULL/vide (si colonne existe)
         if check_column_exists(cursor, "envois", "reference"):
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT COUNT(*) FROM envois
                 WHERE reference IS NULL OR reference = '' OR TRIM(reference) = ''
-            """)
-            stats['references_problematiques'] = cursor.fetchone()[0]
+            """
+            )
+            stats["references_problematiques"] = cursor.fetchone()[0]
         else:
-            stats['references_problematiques'] = "N/A (colonne absente)"
+            stats["references_problematiques"] = "N/A (colonne absente)"
 
     except sqlite3.Error as e:
         print(f"⚠️  Erreur lors du calcul des statistiques: {e}")
-        stats['error'] = str(e)
+        stats["error"] = str(e)
 
     return stats
 

@@ -4,12 +4,12 @@ Script de bootstrap de développement pour ROMA Suivi
 Automatise: migration → tests → lancement de l'application
 """
 
-import sys
-import os
-import subprocess
 import importlib.util
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
+
 
 def print_section(title, char="=", width=60):
     """Affiche une section formatée"""
@@ -17,9 +17,11 @@ def print_section(title, char="=", width=60):
     print(f" {title} ".center(width, char))
     print(f"{char * width}")
 
+
 def print_step(step_num, description):
     """Affiche une étape numérotée"""
     print(f"\n🔹 [{step_num}] {description}")
+
 
 def run_migration():
     """Étape 1: Exécute la migration des champs de réception"""
@@ -39,7 +41,7 @@ def run_migration():
         spec.loader.exec_module(migration_module)
 
         # Exécuter la fonction main si elle existe
-        if hasattr(migration_module, 'main'):
+        if hasattr(migration_module, "main"):
             print("   ▶️  Exécution de la migration...")
             migration_module.main()
             print("   ✅ Migration terminée avec succès")
@@ -49,9 +51,12 @@ def run_migration():
             print("   ▶️  Exécution directe du script...")
 
             # Fallback: exécution en subprocess
-            result = subprocess.run([
-                sys.executable, str(migration_path)
-            ], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+            result = subprocess.run(
+                [sys.executable, str(migration_path)],
+                capture_output=True,
+                text=True,
+                cwd=Path(__file__).parent.parent,
+            )
 
             if result.returncode == 0:
                 print("   ✅ Migration exécutée avec succès")
@@ -68,6 +73,7 @@ def run_migration():
         print(f"   ❌ Erreur lors de l'exécution de la migration: {e}")
         return False
 
+
 def run_tests():
     """Étape 2: Exécute les tests avec pytest"""
     print_step(2, "Exécution des tests")
@@ -76,22 +82,34 @@ def run_tests():
         print("   ▶️  Lancement de pytest...")
 
         # Exécuter pytest avec options optimisées
-        result = subprocess.run([
-            sys.executable, "-m", "pytest",
-            "-q",  # Mode silencieux
-            "--tb=short",  # Traceback court
-            "--maxfail=5",  # Arrêt après 5 échecs
-            "tests/",  # Répertoire de tests
-            "--ignore=snapshots",  # Ignorer les snapshots
-            "--ignore=_backups",   # Ignorer les backups
-        ], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",  # Mode silencieux
+                "--tb=short",  # Traceback court
+                "--maxfail=5",  # Arrêt après 5 échecs
+                "tests/",  # Répertoire de tests
+                "--ignore=snapshots",  # Ignorer les snapshots
+                "--ignore=_backups",  # Ignorer les backups
+            ],
+            capture_output=True,
+            text=True,
+            cwd=Path(__file__).parent.parent,
+        )
 
         if result.returncode == 0:
             print("   ✅ Tests passés avec succès")
             if result.stdout:
                 # Extraire les statistiques de réussite
-                lines = result.stdout.strip().split('\n')
-                summary_line = [line for line in lines if 'passed' in line and ('error' in line or 'failed' in line or line.endswith('passed'))]
+                lines = result.stdout.strip().split("\n")
+                summary_line = [
+                    line
+                    for line in lines
+                    if "passed" in line
+                    and ("error" in line or "failed" in line or line.endswith("passed"))
+                ]
                 if summary_line:
                     print(f"   📊 Résultat: {summary_line[-1]}")
             return True
@@ -102,10 +120,13 @@ def run_tests():
             if result.stdout:
                 print("   📄 Sortie des tests:")
                 # Limiter l'affichage aux lignes importantes
-                lines = result.stdout.split('\n')
+                lines = result.stdout.split("\n")
                 error_lines = []
                 for line in lines:
-                    if any(keyword in line.lower() for keyword in ['failed', 'error', 'traceback', 'assert']):
+                    if any(
+                        keyword in line.lower()
+                        for keyword in ["failed", "error", "traceback", "assert"]
+                    ):
                         error_lines.append(line)
 
                 if error_lines:
@@ -123,6 +144,7 @@ def run_tests():
         print(f"   ❌ Erreur lors de l'exécution des tests: {e}")
         return False
 
+
 def launch_app():
     """Étape 3: Lance l'application principale"""
     print_step(3, "Lancement de l'application")
@@ -131,9 +153,9 @@ def launch_app():
         print("   ▶️  Démarrage de ROMA Suivi...")
 
         # Lancer l'application en arrière-plan
-        result = subprocess.Popen([
-            sys.executable, "-m", "src.main"
-        ], cwd=Path(__file__).parent.parent)
+        result = subprocess.Popen(
+            [sys.executable, "-m", "src.main"], cwd=Path(__file__).parent.parent
+        )
 
         print(f"   ✅ Application lancée (PID: {result.pid})")
         print("   📱 Interface utilisateur en cours de chargement...")
@@ -144,6 +166,7 @@ def launch_app():
     except Exception as e:
         print(f"   ❌ Erreur lors du lancement de l'application: {e}")
         return False
+
 
 def main():
     """Point d'entrée principal du bootstrap"""
@@ -173,12 +196,16 @@ def main():
         success_steps.append("Tests")
     else:
         print("\n⚠️  ATTENTION: Les tests ont échoué")
-        print("💡 Vous pouvez continuer le développement mais il est recommandé de corriger les tests")
+        print(
+            "💡 Vous pouvez continuer le développement mais il est recommandé de corriger les tests"
+        )
 
         # Demander confirmation pour continuer malgré les tests en échec
         try:
-            response = input("\n❓ Voulez-vous lancer l'application malgré les tests en échec ? (y/N): ")
-            if response.lower() not in ['y', 'yes', 'oui']:
+            response = input(
+                "\n❓ Voulez-vous lancer l'application malgré les tests en échec ? (y/N): "
+            )
+            if response.lower() not in ["y", "yes", "oui"]:
                 print("🛑 Bootstrap interrompu par l'utilisateur")
                 sys.exit(1)
         except KeyboardInterrupt:
@@ -201,6 +228,7 @@ def main():
     print("   - Vérifiez que l'interface se charge correctement")
     print("   - Testez les fonctionnalités de réception")
     print("   - Consultez les logs si nécessaire")
+
 
 if __name__ == "__main__":
     main()

@@ -4,15 +4,14 @@ Agent de Codage Principal - Correction complète de l'orthographe française
 """
 import re
 
+
 def fix_dictionary_syntax(content):
     """Corrige la syntaxe du dictionnaire variants malformé"""
 
     # Pattern pour trouver le dictionnaire variants
-    start_pattern = r'(\s+variants\s*=\s*{)'
-    end_pattern = r'(}\s*if\s+column_name\s+in\s+variants:)'
 
     # Dictionnaire correct avec orthographe française standardisée
-    correct_variants = '''        variants = {
+    correct_variants = """        variants = {
             "Quantité Prévue": [
                 "Quantité prévue", "Quantité Prévue", "Qté prévue", "Qté Prévue",
                 "quantite_prevue", "qte_prevue", "qprev"
@@ -45,19 +44,20 @@ def fix_dictionary_syntax(content):
             ]
         }
 
-        '''
+        """
 
     # Recherche du début et fin du dictionnaire
     import re
 
     # Pattern pour matcher tout le dictionnaire corrompu
-    dict_pattern = r'(\s+variants\s*=\s*{.*?}\s*)(\s+if\s+column_name\s+in\s+variants:)'
+    dict_pattern = r"(\s+variants\s*=\s*{.*?}\s*)(\s+if\s+column_name\s+in\s+variants:)"
 
     match = re.search(dict_pattern, content, re.DOTALL)
     if match:
-        content = content[:match.start(1)] + correct_variants + content[match.start(2):]
+        content = content[: match.start(1)] + correct_variants + content[match.start(2) :]
 
     return content
+
 
 def fix_ui_labels(content):
     """Corrige les libellés d'interface utilisateur"""
@@ -77,14 +77,12 @@ def fix_ui_labels(content):
         '"destinataire"': '"Destinataire"',
         '"réceptionnaire"': '"Réceptionnaire"',
         '"transporteur"': '"Transporteur"',
-
         # Textes d'interface
         '"Créer un envoi"': '"Créer un Envoi"',
         '"Sauvegarder l\'envoi"': '"Sauvegarder l\'Envoi"',
         '"Modifier l\'envoi"': '"Modifier l\'Envoi"',
         '"Marquer reçu"': '"Marquer Reçu"',
         '"Vérifier retards"': '"Vérifier Retards"',
-
         # Placeholders
         'setPlaceholderText("quantité prévue")': 'setPlaceholderText("Quantité prévue")',
         'setPlaceholderText("quantité reçue")': 'setPlaceholderText("Quantité reçue")',
@@ -94,6 +92,7 @@ def fix_ui_labels(content):
         content = content.replace(incorrect, correct)
 
     return content
+
 
 def fix_syntax_errors(content):
     """Corrige les erreurs de syntaxe communes"""
@@ -107,8 +106,10 @@ def fix_syntax_errors(content):
         (r'{"en attente""', '{"en attente"'),
         (r'{"conforme""', '{"conforme"'),
         (r'{"action requise""', '{"action requise"'),
-        (r'PROBLEM_ETATS_RECEPTION = {"Non-conforme"".*?"}',
-         'PROBLEM_ETATS_RECEPTION = {"Non-conforme", "Incomplet", "Endommagé", "Refusé"}'),
+        (
+            r'PROBLEM_ETATS_RECEPTION = {"Non-conforme"".*?"}',
+            'PROBLEM_ETATS_RECEPTION = {"Non-conforme", "Incomplet", "Endommagé", "Refusé"}',
+        ),
     ]
 
     for pattern, replacement in corrections:
@@ -116,12 +117,13 @@ def fix_syntax_errors(content):
 
     return content
 
+
 def main():
     """Fonction principale de correction"""
     filename = "main_app.py"
 
     try:
-        with open(filename, 'r', encoding='utf-8') as f:
+        with open(filename, encoding="utf-8") as f:
             content = f.read()
 
         print("🔧 Correction de la syntaxe du dictionnaire...")
@@ -134,7 +136,7 @@ def main():
         content = fix_ui_labels(content)
 
         # Sauvegarde
-        with open(filename, 'w', encoding='utf-8') as f:
+        with open(filename, "w", encoding="utf-8") as f:
             f.write(content)
 
         print("✅ Correction orthographique terminée")
@@ -143,6 +145,7 @@ def main():
     except Exception as e:
         print(f"❌ Erreur: {e}")
         return False
+
 
 if __name__ == "__main__":
     main()

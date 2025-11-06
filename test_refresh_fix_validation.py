@@ -1,37 +1,62 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 Test unitaire pour vérifier que _refresh_stats() et _refresh_table()
 n'échouent plus avec AttributeError sur _filter_rows
 """
 
-import sys
 import os
+import sys
+
 
 # Ajouter le chemin vers le module principal
 sys.path.insert(0, os.path.dirname(__file__))
+
 
 def test_refresh_methods():
     """Test complet des méthodes de rafraîchissement"""
     try:
         # Import du module principal
-        import main_app
-
         # Créer une instance test
         from PyQt5.QtWidgets import QApplication
 
-        app = QApplication(sys.argv)
+        import main_app
+
+        QApplication(sys.argv)
 
         # Simuler la création d'une MainWindow basique
         class MockFirebaseManager:
             def get_users(self):
                 return [{"name": "test", "level": 1}]
+
             def create_user(self, name, pwd, level):
                 return True, None
+
             def get_all_envois(self):
                 return [
-                    ["ENV001", "Type1", "Ref1", "Desc1", "Exp1", "Dest1", "Addr1", "2025-11-01", "En attente", "10", "0", "0", "0", "", "", "", "", "20", "Route", "Express", "100"]
+                    [
+                        "ENV001",
+                        "Type1",
+                        "Ref1",
+                        "Desc1",
+                        "Exp1",
+                        "Dest1",
+                        "Addr1",
+                        "2025-11-01",
+                        "En attente",
+                        "10",
+                        "0",
+                        "0",
+                        "0",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "20",
+                        "Route",
+                        "Express",
+                        "100",
+                    ]
                 ]
 
         fb = MockFirebaseManager()
@@ -87,6 +112,7 @@ def test_refresh_methods():
         return False
 
     return True
+
 
 if __name__ == "__main__":
     success = test_refresh_methods()

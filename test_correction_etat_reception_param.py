@@ -5,7 +5,10 @@ Valide que le fallback fonctionne quand l'interface repository pose problème
 """
 
 import sys
-sys.path.append('.')
+
+
+sys.path.append(".")
+
 
 def test_repository_fallback_correction():
     """Test de la correction du problème etat_reception"""
@@ -18,34 +21,32 @@ def test_repository_fallback_correction():
     print("   • TypeError cause plantage application")
     print("   • Message: 'Keyword argument etat_reception'")
 
-    print(f"\n✅ CORRECTION APPLIQUÉE:")
+    print("\n✅ CORRECTION APPLIQUÉE:")
     print("   1. Suppression paramètre 'etat_reception' de l'appel repository")
     print("   2. Ajout try/catch spécifique pour TypeError")
     print("   3. Fallback automatique vers update_envoi si repository échoue")
     print("   4. Logging détaillé pour diagnostic")
 
     try:
-        with open("main_app.py", "r", encoding="utf-8") as f:
+        with open("main_app.py", encoding="utf-8") as f:
             content = f.read()
     except Exception as e:
         print(f"❌ Impossible de lire main_app.py: {e}")
         return False
 
-    print(f"\n🔍 VÉRIFICATIONS CODE:")
+    print("\n🔍 VÉRIFICATIONS CODE:")
 
     corrections = [
-        ("Appel repository sans etat_reception",
-         'commentaire=comment\n                            # Note: etat_reception sera géré dans le fallback' in content),
-        ("Try/catch repository TypeError",
-         'except Exception as repo_error:' in content),
-        ("Fallback automatique",
-         'if not repository_success:' in content),
-        ("Logging interface repository",
-         'logger.info(f"Tentative interface Repository' in content),
-        ("Gestion échec repository",
-         'logger.warning(f"Interface Repository a échoué' in content),
-        ("Fallback dict etat_reception",
-         '"etat_reception": etat,' in content),
+        (
+            "Appel repository sans etat_reception",
+            "commentaire=comment\n                            # Note: etat_reception sera géré dans le fallback"
+            in content,
+        ),
+        ("Try/catch repository TypeError", "except Exception as repo_error:" in content),
+        ("Fallback automatique", "if not repository_success:" in content),
+        ("Logging interface repository", 'logger.info(f"Tentative interface Repository' in content),
+        ("Gestion échec repository", 'logger.warning(f"Interface Repository a échoué' in content),
+        ("Fallback dict etat_reception", '"etat_reception": etat,' in content),
     ]
 
     all_ok = True
@@ -56,13 +57,13 @@ def test_repository_fallback_correction():
             all_ok = False
 
     if all_ok:
-        print(f"\n🎯 WORKFLOW CORRIGÉ:")
+        print("\n🎯 WORKFLOW CORRIGÉ:")
         print("   1. Tentative interface repository (sans etat_reception)")
         print("   2. Si échec → Fallback automatique update_envoi")
         print("   3. Fallback inclut etat_reception dans updates dict")
         print("   4. Pas de plantage, application reste stable")
 
-        print(f"\n✅ GARANTIE:")
+        print("\n✅ GARANTIE:")
         print("   • Repository fonctionne → Réception OK")
         print("   • Repository plante → Fallback automatique")
         print("   • Dans tous les cas → etat_reception sauvegardé")
@@ -72,10 +73,11 @@ def test_repository_fallback_correction():
     else:
         return False
 
+
 def test_fallback_mechanism():
     """Test du mécanisme de fallback"""
 
-    print(f"\n🔄 Test Mécanisme de Fallback")
+    print("\n🔄 Test Mécanisme de Fallback")
     print("-" * 35)
 
     fallback_scenarios = [
@@ -83,7 +85,7 @@ def test_fallback_mechanism():
         "Repository TypeError paramètres → Fallback automatique",
         "Repository autre exception → Fallback automatique",
         "Repository retourne False → Fallback automatique",
-        "Repository réussit → Pas de fallback nécessaire"
+        "Repository réussit → Pas de fallback nécessaire",
     ]
 
     print("   📋 Scénarios Gérés:")
@@ -91,6 +93,7 @@ def test_fallback_mechanism():
         print(f"     {i}. {scenario}")
 
     return True
+
 
 if __name__ == "__main__":
     print("🔧 CORRECTION CRITIQUE - Erreur Repository Parameter")
@@ -108,12 +111,12 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"❌ Erreur dans {test_func.__name__}: {e}")
 
-    print(f"\n" + "=" * 65)
+    print("\n" + "=" * 65)
     if passed == total:
         print("🎉 CORRECTION RÉUSSIE !")
         print("   L'erreur 'etat_reception' parameter est RÉSOLUE !")
 
-        print(f"\n🚀 PRÊT POUR NOUVEAU TEST:")
+        print("\n🚀 PRÊT POUR NOUVEAU TEST:")
         print("   • Lancer l'application")
         print("   • Sélectionner un envoi")
         print("   • Cliquer 'Marquer reçu'")
@@ -124,4 +127,4 @@ if __name__ == "__main__":
     else:
         print(f"❌ {total - passed}/{total} tests ont échoué")
 
-    print(f"\n💡 Le problème parameter repository est maintenant CORRIGÉ !")
+    print("\n💡 Le problème parameter repository est maintenant CORRIGÉ !")

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 scripts/migrate_reception_fields.py
 
@@ -14,20 +13,21 @@ Codes de retour:
     1: Échec - erreur de migration
 """
 
-import sys
 import sqlite3
+import sys
 from pathlib import Path
+
 
 # Ajouter le répertoire parent pour les imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from scripts.db_utils import (
-    get_backend,
     ensure_log_dir,
-    table_has_column,
-    get_sqlite_db_path,
+    get_backend,
     get_postgres_connection_string,
-    log_migration_action
+    get_sqlite_db_path,
+    log_migration_action,
+    table_has_column,
 )
 
 
@@ -43,13 +43,13 @@ def migrate_sqlite_reception_fields() -> bool:
     try:
         # Connexion à SQLite
         conn = sqlite3.connect(str(db_path))
-        log_migration_action(f"Connexion SQLite établie", f"DB: {db_path}")
+        log_migration_action("Connexion SQLite établie", f"DB: {db_path}")
 
         # Définition des colonnes à ajouter
         columns_to_add = [
             ("quantite_recue", "REAL DEFAULT 0"),
             ("etat_reception", "TEXT DEFAULT 'Incomplet'"),
-            ("commentaire_reception", "TEXT DEFAULT ''")
+            ("commentaire_reception", "TEXT DEFAULT ''"),
         ]
 
         # Vérifier et ajouter chaque colonne
@@ -85,14 +85,14 @@ def migrate_sqlite_reception_fields() -> bool:
 
         # Résumé de migration
         log_migration_action(
-            f"Migration SQLite terminée",
-            f"Ajoutées: {columns_added}, Existantes: {columns_existed}, Total: {total_columns} colonnes"
+            "Migration SQLite terminée",
+            f"Ajoutées: {columns_added}, Existantes: {columns_existed}, Total: {total_columns} colonnes",
         )
 
         return True
 
     except Exception as e:
-        log_migration_action(f"Erreur migration SQLite", f"Exception: {e}")
+        log_migration_action("Erreur migration SQLite", f"Exception: {e}")
         return False
 
 
@@ -114,7 +114,9 @@ def migrate_postgres_reception_fields() -> bool:
         try:
             import psycopg2
         except ImportError:
-            log_migration_action("Erreur PostgreSQL", "psycopg2 non installé - pip install psycopg2-binary")
+            log_migration_action(
+                "Erreur PostgreSQL", "psycopg2 non installé - pip install psycopg2-binary"
+            )
             return False
 
         # Connexion PostgreSQL
@@ -128,11 +130,10 @@ def migrate_postgres_reception_fields() -> bool:
         columns_to_add = [
             ("quantite_recue", "FLOAT DEFAULT 0"),
             ("etat_reception", "VARCHAR(50) DEFAULT 'Incomplet'"),
-            ("commentaire_reception", "TEXT DEFAULT ''")
+            ("commentaire_reception", "TEXT DEFAULT ''"),
         ]
 
         columns_added = 0
-        columns_existed = 0
 
         for column_name, column_def in columns_to_add:
             try:
@@ -141,11 +142,14 @@ def migrate_postgres_reception_fields() -> bool:
                 cursor.execute(sql)
 
                 # Vérifier si la colonne a été ajoutée ou existait déjà
-                cursor.execute("""
+                cursor.execute(
+                    """
                     SELECT column_name
                     FROM information_schema.columns
                     WHERE table_name = 'envois' AND column_name = %s
-                """, (column_name,))
+                """,
+                    (column_name,),
+                )
 
                 if cursor.fetchone():
                     # Impossible de savoir si elle existait déjà avec IF NOT EXISTS
@@ -153,7 +157,9 @@ def migrate_postgres_reception_fields() -> bool:
                     log_migration_action(f"Colonne {column_name} assurée", f"Type: {column_def}")
                     columns_added += 1
                 else:
-                    log_migration_action(f"Erreur vérification {column_name}", "Colonne non trouvée après ajout")
+                    log_migration_action(
+                        f"Erreur vérification {column_name}", "Colonne non trouvée après ajout"
+                    )
 
             except Exception as e:
                 log_migration_action(f"Erreur ajout {column_name}", f"PostgreSQL Error: {e}")
@@ -161,25 +167,27 @@ def migrate_postgres_reception_fields() -> bool:
                 return False
 
         # Compter les colonnes totales
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT COUNT(*)
             FROM information_schema.columns
             WHERE table_name = 'envois'
-        """)
+        """
+        )
         total_columns = cursor.fetchone()[0]
 
         conn.close()
 
         # Résumé de migration
         log_migration_action(
-            f"Migration PostgreSQL terminée",
-            f"Colonnes traitées: {columns_added}, Total: {total_columns} colonnes"
+            "Migration PostgreSQL terminée",
+            f"Colonnes traitées: {columns_added}, Total: {total_columns} colonnes",
         )
 
         return True
 
     except Exception as e:
-        log_migration_action(f"Erreur migration PostgreSQL", f"Exception: {e}")
+        log_migration_action("Erreur migration PostgreSQL", f"Exception: {e}")
         return False
 
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Reconstruction complète du dictionnaire variants avec orthographe française correcte
 """
+
 
 def reconstruct_variants_dict():
     """Reconstruit le dictionnaire variants avec syntaxe Python correcte"""
 
     # Dictionnaire variants correct avec noms français standardisés
-    variants_dict_text = '''        variants = {
+    variants_dict_text = """        variants = {
             "Quantité Prévue": [
                 "Quantité prévue", "Quantité Prévue", "Qté Prévue", "Qté Prévue",
                 "quantite_prevue", "qte_prevue", "qprev"
@@ -36,11 +36,11 @@ def reconstruct_variants_dict():
                 "commentaire_recep", "commentaire_recp", "Commentaire réception",
                 "Commentaire Réception", "comment_recep"
             ]
-        }'''
+        }"""
 
     try:
         # Lecture du fichier
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             content = f.read()
 
         print("🔧 Reconstruction du dictionnaire variants...")
@@ -48,7 +48,6 @@ def reconstruct_variants_dict():
         # Localisation du début et fin de la section corrompue
         # Cherche le début après "# Essayer des variantes"
         start_marker = "# Essayer des variantes du nom de colonne        variants = {"
-        end_marker = "        }"
 
         start_pos = content.find(start_marker)
         if start_pos == -1:
@@ -63,9 +62,9 @@ def reconstruct_variants_dict():
             end_pos = start_pos
 
             for i, char in enumerate(content[start_pos:], start_pos):
-                if char == '{':
+                if char == "{":
                     brace_count += 1
-                elif char == '}':
+                elif char == "}":
                     brace_count -= 1
                     if brace_count == 0:
                         end_pos = i + 1
@@ -83,20 +82,20 @@ def reconstruct_variants_dict():
             insert_pos = content.find("def safe_get_column")
             if insert_pos != -1:
                 # Trouve la fin de la fonction
-                lines = content.split('\n')
+                lines = content.split("\n")
                 for i, line in enumerate(lines):
                     if "def safe_get_column" in line:
                         # Insère le dictionnaire avant cette fonction
                         insertion_text = "\n" + variants_dict_text + "\n\n"
                         lines.insert(i, insertion_text)
                         break
-                new_content = '\n'.join(lines)
+                new_content = "\n".join(lines)
             else:
                 print("❌ Impossible de localiser où insérer variants")
                 return False
 
         # Sauvegarde
-        with open('main_app.py', 'w', encoding='utf-8', newline='\n') as f:
+        with open("main_app.py", "w", encoding="utf-8", newline="\n") as f:
             f.write(new_content)
 
         print("✅ Dictionnaire variants reconstruit avec succès")
@@ -111,6 +110,7 @@ def reconstruct_variants_dict():
     except Exception as e:
         print(f"❌ Erreur lors de la reconstruction: {e}")
         return False
+
 
 if __name__ == "__main__":
     reconstruct_variants_dict()

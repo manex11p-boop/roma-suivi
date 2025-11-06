@@ -5,9 +5,11 @@ après les corrections de schéma de base de données
 """
 
 import sys
-import uuid
-from datetime import datetime, timezone, timedelta
-sys.path.append('.')
+from datetime import datetime, timedelta, timezone
+
+
+sys.path.append(".")
+
 
 def test_create_envoi_payload():
     """Test la création d'un payload d'envoi avec les bons noms de colonnes"""
@@ -61,11 +63,29 @@ def test_create_envoi_payload():
 
     # Colonnes attendues dans la DB selon le schéma
     db_columns = {
-        "id", "type", "description", "expediteur", "destinataire", "adresse",
-        "date_envoi", "statut", "quantite_prevue", "quantite_recue", "ecart",
-        "receptionnaire", "date_reception", "commentaire_reception", "etat_reception",
-        "date_prevue", "poids_kg", "transporteur", "mode", "cout_transport",
-        "reference", "created_at", "updated_at"
+        "id",
+        "type",
+        "description",
+        "expediteur",
+        "destinataire",
+        "adresse",
+        "date_envoi",
+        "statut",
+        "quantite_prevue",
+        "quantite_recue",
+        "ecart",
+        "receptionnaire",
+        "date_reception",
+        "commentaire_reception",
+        "etat_reception",
+        "date_prevue",
+        "poids_kg",
+        "transporteur",
+        "mode",
+        "cout_transport",
+        "reference",
+        "created_at",
+        "updated_at",
     }
 
     print("🔍 Vérification du Payload:")
@@ -100,6 +120,7 @@ def test_create_envoi_payload():
             print(f"   {key}: {type(value).__name__} = {value}")
 
         return True
+
 
 def test_create_envoi_mapping():
     """Test les mappages dans les fonctions create_envoi"""
@@ -164,6 +185,7 @@ def test_create_envoi_mapping():
     else:
         print("\n❌ Mapping encore incorrect")
         return False
+
 
 if __name__ == "__main__":
     print("🚀 Test de Validation des Corrections de Création d'Envoi")

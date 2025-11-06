@@ -1,7 +1,8 @@
 import sqlite3
 
+
 # Vérifier la version utilisée dans le repository
-conn = sqlite3.connect('data/suivi.db')  # Utilise le chemin du repository
+conn = sqlite3.connect("data/suivi.db")  # Utilise le chemin du repository
 cursor = conn.cursor()
 
 try:
@@ -22,7 +23,7 @@ try:
             print(f"  {pos:2d}: {name} ({col_type})")
 
         # Vérifier si type_envoi existe
-        type_envoi_exists = any(col[1] == 'type_envoi' for col in columns)
+        type_envoi_exists = any(col[1] == "type_envoi" for col in columns)
         print(f"\nColonne 'type_envoi' existe: {type_envoi_exists}")
     else:
         print("Table 'envois' introuvable dans data/suivi.db")

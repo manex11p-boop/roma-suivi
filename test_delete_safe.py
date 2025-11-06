@@ -3,9 +3,12 @@
 Test de la nouvelle méthode de suppression sécurisée
 """
 
-import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+import sys
+
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
+
 
 def test_delete_envoi_safe():
     """Test de la méthode delete_envoi_safe"""
@@ -67,7 +70,9 @@ def test_delete_envoi_safe():
     except Exception as e:
         print(f"❌ ERREUR: {e}")
         import traceback
+
         traceback.print_exc()
+
 
 if __name__ == "__main__":
     test_delete_envoi_safe()

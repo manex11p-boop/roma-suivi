@@ -6,7 +6,10 @@ après les corrections de schéma de base de données
 
 import sys
 from datetime import datetime
-sys.path.append('.')
+
+
+sys.path.append(".")
+
 
 def test_mark_received_payload():
     """Test la construction du payload de réception avec les bons noms de colonnes"""
@@ -29,17 +32,18 @@ def test_mark_received_payload():
         "receptionnaire": username or "Operateur",
         "etat_reception": etat,  # Corrected: etat_recep -> etat_reception
         "commentaire_reception": comment,  # Corrected: commentaire_recep -> commentaire_reception
-        "statut": (
-            "Clôturé"
-            if ecart == 0 and etat == "Conforme"
-            else "Action requise"
-        ),
+        "statut": ("Clôturé" if ecart == 0 and etat == "Conforme" else "Action requise"),
     }
 
     # Colonnes de réception dans le schéma DB
     db_reception_columns = {
-        "quantite_recue", "ecart", "date_reception", "receptionnaire",
-        "etat_reception", "commentaire_reception", "statut"
+        "quantite_recue",
+        "ecart",
+        "date_reception",
+        "receptionnaire",
+        "etat_reception",
+        "commentaire_reception",
+        "statut",
     }
 
     print("🔍 Vérification du Payload de Réception:")
@@ -75,6 +79,7 @@ def test_mark_received_payload():
 
         return True
 
+
 def test_mapping_ui_supabase():
     """Test les mappages UI dans update_envoi Supabase"""
 
@@ -96,7 +101,7 @@ def test_mapping_ui_supabase():
         "quantite_recue": 5,
         "ecart": -2,
         "etat_reception": "Conforme",
-        "commentaire_reception": "RAS"
+        "commentaire_reception": "RAS",
     }
 
     print("🔧 Test du mapping UI vers colonnes canoniques:")
@@ -124,6 +129,7 @@ def test_mapping_ui_supabase():
         print("\n✅ Aucun ancien nom problématique détecté")
 
     return success
+
 
 def test_numeric_validation():
     """Test la validation des types numériques"""
@@ -167,6 +173,7 @@ def test_numeric_validation():
             all_passed = False
 
     return all_passed
+
 
 if __name__ == "__main__":
     print("🚀 Test de Validation des Corrections de Réception d'Envoi")

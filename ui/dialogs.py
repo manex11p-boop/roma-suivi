@@ -2,24 +2,22 @@
 Module de dialogues centralisés pour l'application SUIVI.
 Fournit des helpers standardisés pour success, warning et error avec formatage uniforme.
 """
+
 import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 
-from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
 from PyQt5.QtWidgets import (
-    QMessageBox,
     QDialog,
-    QVBoxLayout,
     QHBoxLayout,
     QLabel,
-    QTextEdit,
+    QMessageBox,
     QPushButton,
-    QScrollArea,
-    QWidget
+    QTextEdit,
+    QVBoxLayout,
 )
 
 
@@ -45,7 +43,7 @@ class DialogHelper:
         msg_box = QMessageBox(self.parent)
         msg_box.setIcon(QMessageBox.Information)
         msg_box.setWindowTitle("Succès")
-        msg_box.setText(f"<b>Opération réussie</b>")
+        msg_box.setText("<b>Opération réussie</b>")
         msg_box.setInformativeText(message)
         msg_box.setStandardButtons(QMessageBox.Ok)
         msg_box.exec_()
@@ -60,12 +58,14 @@ class DialogHelper:
         msg_box = QMessageBox(self.parent)
         msg_box.setIcon(QMessageBox.Warning)
         msg_box.setWindowTitle("Avertissement")
-        msg_box.setText(f"<b>Attention</b>")
+        msg_box.setText("<b>Attention</b>")
         msg_box.setInformativeText(message)
         msg_box.setStandardButtons(QMessageBox.Ok)
         msg_box.exec_()
 
-    def show_error(self, title: str, details: str, debug_info: Optional[Dict[str, Any]] = None) -> None:
+    def show_error(
+        self, title: str, details: str, debug_info: Optional[Dict[str, Any]] = None
+    ) -> None:
         """
         Affiche un dialogue d'erreur avec détails scrollables et bouton pour ouvrir les logs.
 
@@ -81,7 +81,9 @@ class DialogHelper:
 class ErrorDialog(QDialog):
     """Dialogue d'erreur personnalisé avec détails scrollables et accès aux logs."""
 
-    def __init__(self, parent, title: str, details: str, debug_info: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, parent, title: str, details: str, debug_info: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(parent)
         self.setWindowTitle("Erreur")
         self.setModal(True)
@@ -143,8 +145,11 @@ class ErrorDialog(QDialog):
 
             # Vérifier si le fichier existe
             if not log_path.exists():
-                QMessageBox.warning(self, "Logs non trouvés",
-                                  f"Le fichier de logs '{log_path}' n'existe pas encore.")
+                QMessageBox.warning(
+                    self,
+                    "Logs non trouvés",
+                    f"Le fichier de logs '{log_path}' n'existe pas encore.",
+                )
                 return
 
             # Ouvrir le fichier selon l'OS
@@ -156,8 +161,7 @@ class ErrorDialog(QDialog):
                 subprocess.run(["xdg-open", str(log_path)])
 
         except Exception as e:
-            QMessageBox.critical(self, "Erreur",
-                               f"Impossible d'ouvrir les logs:\n{str(e)}")
+            QMessageBox.critical(self, "Erreur", f"Impossible d'ouvrir les logs:\n{str(e)}")
 
 
 # Fonctions de commodité globales
@@ -173,7 +177,9 @@ def show_warning(parent, message: str) -> None:
     helper.show_warning(message)
 
 
-def show_error(parent, title: str, details: str, debug_info: Optional[Dict[str, Any]] = None) -> None:
+def show_error(
+    parent, title: str, details: str, debug_info: Optional[Dict[str, Any]] = None
+) -> None:
     """Fonction de commodité pour afficher une erreur."""
     helper = DialogHelper(parent)
     helper.show_error(title, details, debug_info)

@@ -10,14 +10,13 @@ Ce script teste:
 5. La cohérence des couleurs de statut
 """
 
-import sys
 import os
-import sqlite3
-import json
-from datetime import datetime
+import sys
+
 
 # Ajouter le répertoire src au path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
+
 
 def test_datalayer_robustness():
     """Test de robustesse de la DataLayer"""
@@ -34,7 +33,7 @@ def test_datalayer_robustness():
         "quantite_recue": 15.5,
         "ecart_calcule": -2.3,  # Sera mappé vers "ecart"
         "statut": "Action requise",
-        "etat_reception": "Incomplet"
+        "etat_reception": "Incomplet",
     }
 
     # Chercher un envoi existant
@@ -60,7 +59,7 @@ def test_datalayer_robustness():
         "quantite_recue": 10.0,
         "cle_inexistante": "ignorée",
         "autre_cle_bidon": 123,
-        "statut": "Conforme"
+        "statut": "Conforme",
     }
 
     if envois and test_envoi_id:
@@ -83,7 +82,8 @@ def test_datalayer_robustness():
     success, error = repo.update_envoi("TEST-001", {})
     print(f"Updates vides: success={success}, error={error}")
 
-    print("\n" + "="*50)
+    print("\n" + "=" * 50)
+
 
 def test_calculation_logic():
     """Test de la logique de calcul d'écart et détermination de statut"""
@@ -101,21 +101,24 @@ def test_calculation_logic():
             return "Action requise", ecart_calcule
 
     test_cases = [
-        (10.0, 10.0, "Conforme"),          # Parfaitement conforme
-        (10.0, 0.0, "En attente"),        # Rien reçu
-        (10.0, 8.0, "Action requise"),    # Manque 2 unités
-        (10.0, 12.0, "Action requise"),   # 2 unités en plus
-        (0.0, 0.0, "Conforme"),           # Cas limite: rien prévu, rien reçu
+        (10.0, 10.0, "Conforme"),  # Parfaitement conforme
+        (10.0, 0.0, "En attente"),  # Rien reçu
+        (10.0, 8.0, "Action requise"),  # Manque 2 unités
+        (10.0, 12.0, "Action requise"),  # 2 unités en plus
+        (0.0, 0.0, "Conforme"),  # Cas limite: rien prévu, rien reçu
         (15.3, 15.30000001, "Conforme"),  # Tolérance numérique
     ]
 
     for prevue, recue, attendu in test_cases:
         statut, ecart = calculate_status(prevue, recue)
         ok = "✅" if statut == attendu else "❌"
-        print(f"{ok} Prévue: {prevue:8.2f}, Reçue: {recue:8.2f} => "
-              f"Écart: {ecart:+6.2f}, Statut: {statut:15s} (attendu: {attendu})")
+        print(
+            f"{ok} Prévue: {prevue:8.2f}, Reçue: {recue:8.2f} => "
+            f"Écart: {ecart:+6.2f}, Statut: {statut:15s} (attendu: {attendu})"
+        )
 
-    print("\n" + "="*50)
+    print("\n" + "=" * 50)
+
 
 def check_logging_setup():
     """Vérification de la configuration des logs"""
@@ -126,7 +129,7 @@ def check_logging_setup():
     os.makedirs(logs_dir, exist_ok=True)
 
     try:
-        from logging_config import get_app_logger, log_user_action, log_database_operation
+        from logging_config import get_app_logger, log_database_operation, log_user_action
 
         logger = get_app_logger()
         print("✅ Logger principal configuré")
@@ -139,14 +142,14 @@ def check_logging_setup():
         print("✅ log_database_operation fonctionne")
 
         # Vérifier les fichiers de log
-        log_files = [f for f in os.listdir(logs_dir) if f.endswith('.log')]
+        log_files = [f for f in os.listdir(logs_dir) if f.endswith(".log")]
         print(f"Fichiers de log détectés: {log_files}")
 
-        if 'app.log' in log_files:
+        if "app.log" in log_files:
             print("✅ Fichier app.log créé")
 
             # Lire les dernières lignes
-            with open(os.path.join(logs_dir, 'app.log'), 'r', encoding='utf-8') as f:
+            with open(os.path.join(logs_dir, "app.log"), encoding="utf-8") as f:
                 lines = f.readlines()
                 if lines:
                     print(f"Dernière ligne de log: {lines[-1].strip()}")
@@ -156,7 +159,8 @@ def check_logging_setup():
     except Exception as e:
         print(f"⚠️ Erreur logging: {e}")
 
-    print("\n" + "="*50)
+    print("\n" + "=" * 50)
+
 
 def demo_ui_consistency():
     """Démonstration de la cohérence des couleurs de statut"""
@@ -164,11 +168,11 @@ def demo_ui_consistency():
 
     # Simulation des couleurs de statut
     status_colors = {
-        "Conforme": "#90EE90",        # Vert clair
-        "En attente": "#FFE4B5",      # Beige
+        "Conforme": "#90EE90",  # Vert clair
+        "En attente": "#FFE4B5",  # Beige
         "Action requise": "#FFB6C1",  # Rose clair
-        "Retard": "#FFA07A",          # Saumon
-        "Urgent": "#FF6B6B",          # Rouge clair
+        "Retard": "#FFA07A",  # Saumon
+        "Urgent": "#FF6B6B",  # Rouge clair
     }
 
     print("Couleurs configurées pour les statuts:")
@@ -192,7 +196,8 @@ def demo_ui_consistency():
         print(f"{envoi['id']:8s} | {envoi['statut']:15s} | {envoi['ecart']:+6.2f} | {couleur}")
 
     print("\n✅ Cohérence des couleurs vérifiée")
-    print("\n" + "="*50)
+    print("\n" + "=" * 50)
+
 
 def run_all_tests():
     """Exécute tous les tests"""
@@ -214,7 +219,9 @@ def run_all_tests():
     except Exception as e:
         print(f"\n❌ ERREUR LORS DES TESTS: {e}")
         import traceback
+
         traceback.print_exc()
+
 
 if __name__ == "__main__":
     run_all_tests()

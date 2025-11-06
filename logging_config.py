@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 logging_config.py
 
@@ -12,14 +11,15 @@ Configuration centralisée du système de logging pour ROMA Suivi
 
 import logging
 import logging.handlers
-from pathlib import Path
-from datetime import datetime
-from typing import Optional
-import sys
 import os
+import sys
+from pathlib import Path
+from typing import Optional
 
 
-def setup_app_logging(log_dir: Optional[Path] = None, log_level: int = logging.INFO) -> logging.Logger:
+def setup_app_logging(
+    log_dir: Optional[Path] = None, log_level: int = logging.INFO
+) -> logging.Logger:
     """
     Configure le système de logging pour l'application ROMA Suivi.
 
@@ -38,7 +38,7 @@ def setup_app_logging(log_dir: Optional[Path] = None, log_level: int = logging.I
     log_dir.mkdir(parents=True, exist_ok=True)
 
     # Configuration du logger principal
-    logger = logging.getLogger('roma_suivi')
+    logger = logging.getLogger("roma_suivi")
     logger.setLevel(log_level)
 
     # Éviter la duplication des handlers
@@ -47,17 +47,14 @@ def setup_app_logging(log_dir: Optional[Path] = None, log_level: int = logging.I
 
     # Format des logs avec contexte enrichi
     formatter = logging.Formatter(
-        fmt='[%(asctime)s] %(levelname)-8s %(name)s:%(lineno)d - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+        fmt="[%(asctime)s] %(levelname)-8s %(name)s:%(lineno)d - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
     )
 
     # Handler fichier principal avec rotation (5 x 1MB)
     app_log_path = log_dir / "app.log"
     file_handler = logging.handlers.RotatingFileHandler(
-        app_log_path,
-        maxBytes=1024*1024,  # 1MB
-        backupCount=5,
-        encoding='utf-8'
+        app_log_path, maxBytes=1024 * 1024, backupCount=5, encoding="utf-8"  # 1MB
     )
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(formatter)
@@ -66,17 +63,14 @@ def setup_app_logging(log_dir: Optional[Path] = None, log_level: int = logging.I
     # Handler fichier erreurs uniquement
     error_log_path = log_dir / "errors.log"
     error_handler = logging.handlers.RotatingFileHandler(
-        error_log_path,
-        maxBytes=1024*1024,  # 1MB
-        backupCount=3,
-        encoding='utf-8'
+        error_log_path, maxBytes=1024 * 1024, backupCount=3, encoding="utf-8"  # 1MB
     )
     error_handler.setLevel(logging.ERROR)
     error_handler.setFormatter(formatter)
     logger.addHandler(error_handler)
 
     # Handler console en développement
-    if os.getenv('APP_DEBUG', '0') == '1':
+    if os.getenv("APP_DEBUG", "0") == "1":
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.DEBUG)
         console_handler.setFormatter(formatter)
@@ -92,8 +86,13 @@ def setup_app_logging(log_dir: Optional[Path] = None, log_level: int = logging.I
     return logger
 
 
-def log_user_action(logger: logging.Logger, action: str, user: str = "unknown",
-                   envoi_id: Optional[str] = None, details: Optional[str] = None) -> None:
+def log_user_action(
+    logger: logging.Logger,
+    action: str,
+    user: str = "unknown",
+    envoi_id: Optional[str] = None,
+    details: Optional[str] = None,
+) -> None:
     """
     Log une action utilisateur avec contexte enrichi.
 
@@ -116,9 +115,14 @@ def log_user_action(logger: logging.Logger, action: str, user: str = "unknown",
     logger.info(f"[USER_ACTION] {context}")
 
 
-def log_database_operation(logger: logging.Logger, operation: str, table: str,
-                          record_id: Optional[str] = None, success: bool = True,
-                          error: Optional[str] = None) -> None:
+def log_database_operation(
+    logger: logging.Logger,
+    operation: str,
+    table: str,
+    record_id: Optional[str] = None,
+    success: bool = True,
+    error: Optional[str] = None,
+) -> None:
     """
     Log une opération de base de données.
 
@@ -144,8 +148,9 @@ def log_database_operation(logger: logging.Logger, operation: str, table: str,
         logger.error(f"[DATABASE] {context} | ERROR:{error}")
 
 
-def log_exception_with_context(logger: logging.Logger, exc: Exception,
-                              action: str = "unknown", context: Optional[dict] = None) -> None:
+def log_exception_with_context(
+    logger: logging.Logger, exc: Exception, action: str = "unknown", context: Optional[dict] = None
+) -> None:
     """
     Log une exception avec contexte détaillé et traceback.
 
@@ -162,12 +167,15 @@ def log_exception_with_context(logger: logging.Logger, exc: Exception,
         context_parts = [f"{k}:{v}" for k, v in context.items()]
         context_str = f" | CONTEXT: {' | '.join(context_parts)}"
 
-    logger.error(f"[EXCEPTION] ACTION:{action} | TYPE:{type(exc).__name__} | MSG:{str(exc)}{context_str}")
+    logger.error(
+        f"[EXCEPTION] ACTION:{action} | TYPE:{type(exc).__name__} | MSG:{str(exc)}{context_str}"
+    )
     logger.error(f"[TRACEBACK]\n{traceback.format_exc()}")
 
 
 # Logger global pour l'application
 app_logger = None
+
 
 def get_app_logger() -> logging.Logger:
     """Retourne le logger de l'application (singleton)"""

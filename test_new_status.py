@@ -4,7 +4,10 @@ Test script for the new _calculate_official_status function
 """
 
 import sys
-sys.path.append('.')
+
+
+sys.path.append(".")
+
 
 def safe_int(x, default=0):
     """Mock safe_int function for testing"""
@@ -12,6 +15,7 @@ def safe_int(x, default=0):
         return int(x) if x is not None else default
     except (ValueError, TypeError):
         return default
+
 
 def test_new_status_logic():
     """Test the new status calculation logic"""
@@ -46,7 +50,7 @@ def test_new_status_logic():
                 # Statut par défaut si aucune condition n'est remplie
                 return "En attente", "#FF9506", "#FFFFFF"
 
-            except Exception as e:
+            except Exception:
                 # En cas d'erreur, retourner un statut par défaut
                 return "En attente", "#FF9506", "#FFFFFF"
 
@@ -61,11 +65,19 @@ def test_new_status_logic():
     # Test cases - Structure: [ID, Type, Ref, Desc, Exp, Dest, Addr, DateEnv, Statut, QtePrev, QteRec, Ecart, ...]
     test_cases = [
         # (row_data, expected_status, description)
-        ([""] * 8 + ["action requise"] + [""] * 2 + [0], "Action requise", "Statut contient 'action'"),
+        (
+            [""] * 8 + ["action requise"] + [""] * 2 + [0],
+            "Action requise",
+            "Statut contient 'action'",
+        ),
         ([""] * 8 + ["en attente"] + [""] * 2 + [0], "En attente", "Statut contient 'attente'"),
         ([""] * 8 + ["clôturé"] + [""] * 2 + [0], "Conforme", "Statut clôturé"),
         ([""] * 8 + ["conforme"] + [""] * 2 + [0], "Conforme", "Statut conforme"),
-        ([""] * 8 + ["normal"] + [""] * 2 + [-5], "Action requise", "Écart négatif (priorité sur statut)"),
+        (
+            [""] * 8 + ["normal"] + [""] * 2 + [-5],
+            "Action requise",
+            "Écart négatif (priorité sur statut)",
+        ),
         ([""] * 8 + ["normal"] + [""] * 2 + [3], "En attente", "Écart positif"),
         ([""] * 8 + ["normal"] + [""] * 2 + [0], "Conforme", "Écart zéro"),
         ([""] * 8 + ["en retard"] + [""] * 2 + [0], "En attente", "Statut en retard"),
@@ -77,7 +89,9 @@ def test_new_status_logic():
 
     for i, (row_data, expected, description) in enumerate(test_cases, 1):
         try:
-            result_status, result_color, result_fg = main_window._calculate_official_status(row_data, idx)
+            result_status, result_color, result_fg = main_window._calculate_official_status(
+                row_data, idx
+            )
             if result_status == expected:
                 print(f"✅ Test {i}: PASS - {description}")
                 print(f"   Résultat: {result_status} (couleur: {result_color})")
@@ -98,6 +112,7 @@ def test_new_status_logic():
         print("🎉 Tous les tests sont passés! La logique de statut fonctionne correctement.")
     else:
         print("⚠️  Certains tests ont échoué. Vérification nécessaire.")
+
 
 if __name__ == "__main__":
     test_new_status_logic()

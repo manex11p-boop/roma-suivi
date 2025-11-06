@@ -338,6 +338,11 @@ class LocalRepository:
                 else "type_envoi" if "type_envoi" in existing_cols else "kind" if "kind" in existing_cols else None
             )
 
+            # Detect the actual column for 'type' using PRAGMA
+            cursor.execute("PRAGMA table_info(envois)")
+            cols = [row[1] for row in cursor.fetchall()]
+            col_type = "type" if "type" in cols else ("type_envoi" if "type_envoi" in cols else ("kind" if "kind" in cols else None))
+
             # Map logical key to actual column name
             col_qtp = (
                 "quantite_prevue"
@@ -364,12 +369,12 @@ class LocalRepository:
                 "ecart": data.get("ecart", 0),
                 "receptionnaire": data.get("receptionnaire", ""),
                 "date_reception": data.get("date_reception", ""),
-                "commentaire_recep": data.get(
+                "commentaire_reception": data.get(
                     "commentaire_recep", data.get("commentaire_reception", "")
-                ),  # Utilise commentaire_recep (colonne 13)
-                "etat_recep": data.get(
+                ),  # Utilise commentaire_reception (colonne 13)
+                "etat_reception": data.get(
                     "etat_recep", data.get("etat_reception", "")
-                ),  # Utilise etat_recep (colonne 14)
+                ),  # Utilise etat_reception (colonne 14)
                 "date_prevue": data.get("date_prevue", ""),
                 "poids_kg": data.get("poids_kg", 0),
                 "transporteur": data.get("transporteur", ""),
@@ -380,7 +385,7 @@ class LocalRepository:
 
             if col_type and data.get("type") is not None:
                 insert_data[col_type] = data.get("type")
-                logger.debug("[TYPE] insert column=%s value=%r", col_type, data.get("type"))
+                logger.debug(f"[TYPE] insert column={col_type} value={data.get('type')!r}")
 
             if "type_envoi" in existing_cols and col_type != "type_envoi":
                 # Conserver la valeur précédente si la colonne existe mais n'est pas sélectionnée via col_type
@@ -552,14 +557,14 @@ class LocalRepository:
             query = """
                       SELECT
                         id,
-                                                COALESCE(type, type_envoi, kind) AS type,
+                                                type,
                         description,
                         expediteur,
                         destinataire,
                         adresse,
                         date_envoi,
                         statut,
-                                                COALESCE(quantite_prevue, qte_prevue) AS quantite_prevue,
+                                                qte_prevue AS quantite_prevue,
                         quantite_recue,
                         ecart,
                         COALESCE(reference, ref) AS reference,

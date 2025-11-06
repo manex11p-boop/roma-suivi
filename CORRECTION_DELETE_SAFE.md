@@ -64,7 +64,7 @@ tests/test_create_no_close.py::test_ui_create_handler_with_failing_delete PASSED
 
 ### ✅ Ce qui fonctionne maintenant
 
-1. **Créer un envoi**: 
+1. **Créer un envoi**:
    - Formulaire → Sauvegarder
    - La ligne apparaît dans la table
    - L'application reste ouverte (pas de crash)

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Correction directe de la ligne 475 problématique
 """
+
 
 def fix_line_475():
     """Corrige spécifiquement la ligne 475"""
     try:
         # Lecture du fichier ligne par ligne
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             lines = f.readlines()
 
         print(f"🔧 Correction de la ligne 475 sur {len(lines)} lignes totales...")
@@ -27,12 +27,12 @@ def fix_line_475():
 
         # Recherche et correction de toute autre ligne similaire
         for i, line in enumerate(lines):
-            if '"Met un bouton' in line and 'il *dans*' in line:
+            if '"Met un bouton' in line and "il *dans*" in line:
                 print(f"🔧 Correction ligne {i+1}: {line.strip()}")
                 lines[i] = '    """Met un bouton œil *dans* le QLineEdit, à droite."""\n'
 
         # Sauvegarde
-        with open('main_app.py', 'w', encoding='utf-8', newline='\n') as f:
+        with open("main_app.py", "w", encoding="utf-8", newline="\n") as f:
             f.writelines(lines)
 
         print("✅ Correction de la ligne 475 terminée")
@@ -42,6 +42,7 @@ def fix_line_475():
     except Exception as e:
         print(f"❌ Erreur: {e}")
         return False
+
 
 if __name__ == "__main__":
     fix_line_475()

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 scripts/db_utils.py
 
@@ -22,8 +21,8 @@ def get_backend() -> Literal["sqlite", "postgres"]:
         "sqlite" par défaut
     """
     # Vérifier PostgreSQL/Supabase
-    postgres_url = os.getenv('POSTGRES_URL', '').strip()
-    supabase_url = os.getenv('SUPABASE_URL', '').strip()
+    postgres_url = os.getenv("POSTGRES_URL", "").strip()
+    supabase_url = os.getenv("SUPABASE_URL", "").strip()
 
     if postgres_url or supabase_url:
         return "postgres"
@@ -82,7 +81,7 @@ def get_sqlite_db_path() -> Path:
         Path vers le fichier de base SQLite
     """
     # Vérifier variables d'environnement d'abord
-    db_path_env = os.getenv('DB_PATH', '').strip()
+    db_path_env = os.getenv("DB_PATH", "").strip()
     if db_path_env:
         path = Path(db_path_env)
         if path.is_absolute():
@@ -93,18 +92,18 @@ def get_sqlite_db_path() -> Path:
 
     # Priorité : datastore.sqlite (utilisé par l'application)
     project_root = Path(__file__).parent.parent
-    main_db = project_root / 'datastore.sqlite'
+    main_db = project_root / "datastore.sqlite"
     if main_db.exists():
         return main_db
 
     # Fallback : chercher des fichiers SQLite courants
     sqlite_candidates = [
-        'datastore.sqlite',  # Priorité absolue
-        'roma.db',
-        'suivi.db',
-        'envois.db',
-        'data.db',
-        'app.db'
+        "datastore.sqlite",  # Priorité absolue
+        "roma.db",
+        "suivi.db",
+        "envois.db",
+        "data.db",
+        "app.db",
     ]
 
     for candidate in sqlite_candidates:
@@ -113,7 +112,7 @@ def get_sqlite_db_path() -> Path:
             return db_file
 
     # Dernier recours : datastore.sqlite (sera créé si nécessaire)
-    return project_root / 'datastore.sqlite'
+    return project_root / "datastore.sqlite"
 
 
 def get_postgres_connection_string() -> Union[str, None]:
@@ -124,19 +123,19 @@ def get_postgres_connection_string() -> Union[str, None]:
         Chaîne de connexion ou None si non configuré
     """
     # Essayer POSTGRES_URL d'abord
-    postgres_url = os.getenv('POSTGRES_URL', '').strip()
+    postgres_url = os.getenv("POSTGRES_URL", "").strip()
     if postgres_url:
         return postgres_url
 
     # Essayer de construire depuis Supabase
-    supabase_url = os.getenv('SUPABASE_URL', '').strip()
-    supabase_key = os.getenv('SUPABASE_SERVICE_ROLE', '').strip()
+    supabase_url = os.getenv("SUPABASE_URL", "").strip()
+    supabase_key = os.getenv("SUPABASE_SERVICE_ROLE", "").strip()
 
     if supabase_url and supabase_key:
         # Extraire l'ID du projet depuis l'URL Supabase
         # Format: https://abcdefg.supabase.co
         try:
-            project_id = supabase_url.split('//')[1].split('.')[0]
+            project_id = supabase_url.split("//")[1].split(".")[0]
             # Construire URL PostgreSQL directe (port 5432 par défaut)
             return f"postgresql://postgres:{supabase_key}@db.{project_id}.supabase.co:5432/postgres"
         except (IndexError, AttributeError):
@@ -165,7 +164,7 @@ def log_migration_action(action: str, details: str = "") -> None:
     log_line += "\n"
 
     # Écrire dans le fichier de log
-    with open(log_file, 'a', encoding='utf-8') as f:
+    with open(log_file, "a", encoding="utf-8") as f:
         f.write(log_line)
 
     # Aussi afficher sur stdout

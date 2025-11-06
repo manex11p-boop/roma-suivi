@@ -1,10 +1,11 @@
 import sys
-import os
+
 
 # Ajouter le répertoire courant au path
-sys.path.insert(0, '.')
+sys.path.insert(0, ".")
 
 from src.data.local_repository import LocalRepository
+
 
 # Simuler exactement ce que fait le formulaire dans main_app.py ligne 11439
 def simulate_form_creation():
@@ -71,6 +72,7 @@ def simulate_form_creation():
             print("✅ SUCCÈS: Le champ 'Référence' s'affiche correctement!")
         else:
             print("❌ ÉCHEC: Le champ 'Référence' est vide")
+
 
 if __name__ == "__main__":
     simulate_form_creation()

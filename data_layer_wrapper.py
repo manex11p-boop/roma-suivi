@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 data_layer_wrapper.py
 
@@ -7,8 +6,8 @@ Couche d'abstraction améliorée pour les opérations de base de données.
 Fournit une interface normalisée, robuste et avec gestion d'erreurs pour tous les backends.
 """
 
-from typing import Dict, Any, Tuple, Optional, Union
-import sqlite3
+from typing import Any, Dict, Optional, Tuple
+
 from logging_config import get_app_logger, log_database_operation, log_exception_with_context
 
 
@@ -41,7 +40,7 @@ class DataLayerWrapper:
             "commentaire_reception": ["commentaire_recep", "comment_receipt", "reception_comment"],
             "ecart_calcule": ["ecart", "gap", "difference"],
             "date_reception": ["received_at", "reception_date"],
-            "receptionnaire": ["note_receipt", "received_by"]
+            "receptionnaire": ["note_receipt", "received_by"],
         }
 
     def update_envoi(self, envoi_id: str, updates: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
@@ -79,7 +78,9 @@ class DataLayerWrapper:
             else:
                 # === 3. GESTION D'ERREURS ET RETRY AVEC MAPPING ===
                 if self._is_column_error(error_msg):
-                    self._logger.warning(f"Erreur colonnes détectée, tentative mapping: {error_msg}")
+                    self._logger.warning(
+                        f"Erreur colonnes détectée, tentative mapping: {error_msg}"
+                    )
 
                     # Retry avec colonnes mappées
                     mapped_updates = self._apply_column_mappings(normalized_updates)
@@ -98,8 +99,9 @@ class DataLayerWrapper:
                 return False, self._format_error_message(error_msg)
 
         except Exception as e:
-            log_exception_with_context(self._logger, e, "data_layer_update",
-                                     {"envoi_id": envoi_id, "updates": updates})
+            log_exception_with_context(
+                self._logger, e, "data_layer_update", {"envoi_id": envoi_id, "updates": updates}
+            )
             return False, f"Erreur technique: {str(e)}"
 
     def _normalize_updates(self, updates: Dict[str, Any]) -> Dict[str, Any]:
@@ -110,11 +112,6 @@ class DataLayerWrapper:
         forbidden = {"id", "created_at"}
 
         # Colonnes connues valides
-        valid_columns = {
-            "quantite_recue", "etat_reception", "commentaire_reception",
-            "ecart_calcule", "ecart", "date_reception", "receptionnaire",
-            "statut", "updated_at"
-        }
 
         for key, value in updates.items():
             # Ignorer colonnes interdites
@@ -126,7 +123,10 @@ class DataLayerWrapper:
 
             # Valeurs None/vides vers chaîne vide pour les champs texte
             if value is None:
-                if any(text_field in clean_key for text_field in ["commentaire", "etat", "receptionnaire"]):
+                if any(
+                    text_field in clean_key
+                    for text_field in ["commentaire", "etat", "receptionnaire"]
+                ):
                     value = ""
                 elif any(num_field in clean_key for num_field in ["quantite", "ecart"]):
                     value = 0.0
@@ -146,7 +146,7 @@ class DataLayerWrapper:
     def _execute_update(self, envoi_id: str, updates: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         """Exécute la mise à jour via le backend."""
         try:
-            if hasattr(self._backend, 'update_envoi'):
+            if hasattr(self._backend, "update_envoi"):
                 return self._backend.update_envoi(envoi_id, updates)
             else:
                 raise NotImplementedError("Backend ne supporte pas update_envoi")
@@ -160,8 +160,13 @@ class DataLayerWrapper:
 
         error_lower = error_msg.lower()
         column_indicators = [
-            "column", "no such column", "unknown column", "does not exist",
-            "invalid column", "field", "attribute"
+            "column",
+            "no such column",
+            "unknown column",
+            "does not exist",
+            "invalid column",
+            "field",
+            "attribute",
         ]
 
         return any(indicator in error_lower for indicator in column_indicators)
@@ -249,12 +254,15 @@ if __name__ == "__main__":
     wrapper = DataLayerWrapper(mock)
 
     # Test mise à jour normale
-    success, error = wrapper.update_envoi("TEST-001", {
-        "quantite_recue": 8.5,
-        "etat_reception": "Conforme",
-        "commentaire_reception": "RAS",
-        "ecart_calcule": 1.5
-    })
+    success, error = wrapper.update_envoi(
+        "TEST-001",
+        {
+            "quantite_recue": 8.5,
+            "etat_reception": "Conforme",
+            "commentaire_reception": "RAS",
+            "ecart_calcule": 1.5,
+        },
+    )
 
     print(f"Résultat: success={success}, error={error}")
     print("✅ Tests terminés")

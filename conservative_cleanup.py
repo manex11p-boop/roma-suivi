@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Nettoyage conservateur et standardisation de main_app.py
 Garde la fonctionnalité intacte, améliore seulement la présentation
 """
+
 
 def conservative_cleanup():
     """Nettoyage conservateur qui préserve toute la fonctionnalité"""
@@ -13,14 +13,14 @@ def conservative_cleanup():
 
     try:
         # Sauvegarde de sécurité
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             content = f.read()
 
-        with open('main_app_backup_before_cleanup.py', 'w', encoding='utf-8') as f:
+        with open("main_app_backup_before_cleanup.py", "w", encoding="utf-8") as f:
             f.write(content)
         print("💾 Sauvegarde créée: main_app_backup_before_cleanup.py")
 
-        lines = content.split('\n')
+        lines = content.split("\n")
         original_count = len(lines)
         print(f"📊 Lignes originales: {original_count:,}")
 
@@ -30,7 +30,7 @@ def conservative_cleanup():
         empty_count = 0
 
         for line in lines:
-            if line.strip() == '':
+            if line.strip() == "":
                 empty_count += 1
                 if empty_count <= 2:  # Maximum 2 lignes vides consécutives
                     cleaned_lines.append(line)
@@ -49,7 +49,7 @@ def conservative_cleanup():
         imports_removed = 0
 
         for line in cleaned_lines:
-            if line.strip().startswith(('import ', 'from ')):
+            if line.strip().startswith(("import ", "from ")):
                 clean_import = line.strip()
                 if clean_import not in seen_imports:
                     seen_imports.add(clean_import)
@@ -73,12 +73,12 @@ def conservative_cleanup():
                 content = line.lstrip()
 
                 # Si la ligne contient des tabs, les convertir en espaces
-                if '\t' in line[:leading_whitespace]:
+                if "\t" in line[:leading_whitespace]:
                     # Remplacer chaque tab par 4 espaces
-                    tabs = line[:leading_whitespace].count('\t')
-                    spaces = line[:leading_whitespace].count(' ')
+                    tabs = line[:leading_whitespace].count("\t")
+                    spaces = line[:leading_whitespace].count(" ")
                     new_indent = (tabs * 4) + spaces
-                    standardized_lines.append(' ' * new_indent + content)
+                    standardized_lines.append(" " * new_indent + content)
                     indentation_fixes += 1
                 else:
                     standardized_lines.append(line)
@@ -108,9 +108,9 @@ def conservative_cleanup():
         in_imports = True
 
         for line in trimmed_lines:
-            if line.strip().startswith(('import ', 'from ')) and in_imports:
+            if line.strip().startswith(("import ", "from ")) and in_imports:
                 imports_section.append(line)
-            elif line.strip().startswith('#') or line.strip() == '':
+            elif line.strip().startswith("#") or line.strip() == "":
                 # Commentaires et lignes vides peuvent être dans les imports
                 if in_imports:
                     imports_section.append(line)
@@ -122,73 +122,80 @@ def conservative_cleanup():
                 code_section.append(line)
 
         # Regrouper les imports par type
-        import_groups = {
-            'standard': [],
-            'third_party': [],
-            'local': []
-        }
+        import_groups = {"standard": [], "third_party": [], "local": []}
 
         standard_modules = {
-            'sys', 'os', 'json', 're', 'logging', 'datetime', 'time',
-            'typing', 'collections', 'functools', 'pathlib'
+            "sys",
+            "os",
+            "json",
+            "re",
+            "logging",
+            "datetime",
+            "time",
+            "typing",
+            "collections",
+            "functools",
+            "pathlib",
         }
 
         for line in imports_section:
-            if line.strip().startswith(('import ', 'from ')):
+            if line.strip().startswith(("import ", "from ")):
                 # Déterminer le type d'import
                 if any(std in line for std in standard_modules):
-                    import_groups['standard'].append(line)
-                elif 'PyQt5' in line or 'matplotlib' in line or 'reportlab' in line:
-                    import_groups['third_party'].append(line)
+                    import_groups["standard"].append(line)
+                elif "PyQt5" in line or "matplotlib" in line or "reportlab" in line:
+                    import_groups["third_party"].append(line)
                 else:
-                    import_groups['local'].append(line)
+                    import_groups["local"].append(line)
             else:
                 # Commentaire ou ligne vide dans les imports
-                import_groups['standard'].append(line)
+                import_groups["standard"].append(line)
 
         # Reconstruction avec imports organisés
         final_lines = []
 
         # Header
-        final_lines.extend([
-            '#!/usr/bin/env python3',
-            '# -*- coding: utf-8 -*-',
-            '"""',
-            'Application PyQt5 - Gestion des Envois (ROMA)',
-            'Version nettoyée et standardisée',
-            '"""',
-            ''
-        ])
+        final_lines.extend(
+            [
+                "#!/usr/bin/env python3",
+                "# -*- coding: utf-8 -*-",
+                '"""',
+                "Application PyQt5 - Gestion des Envois (ROMA)",
+                "Version nettoyée et standardisée",
+                '"""',
+                "",
+            ]
+        )
 
         # Imports organisés
-        if import_groups['standard']:
-            final_lines.append('# --- Standard Library ---')
-            final_lines.extend(import_groups['standard'])
-            final_lines.append('')
+        if import_groups["standard"]:
+            final_lines.append("# --- Standard Library ---")
+            final_lines.extend(import_groups["standard"])
+            final_lines.append("")
 
-        if import_groups['third_party']:
-            final_lines.append('# --- Third Party ---')
-            final_lines.extend(import_groups['third_party'])
-            final_lines.append('')
+        if import_groups["third_party"]:
+            final_lines.append("# --- Third Party ---")
+            final_lines.extend(import_groups["third_party"])
+            final_lines.append("")
 
-        if import_groups['local']:
-            final_lines.append('# --- Local Imports ---')
-            final_lines.extend(import_groups['local'])
-            final_lines.append('')
+        if import_groups["local"]:
+            final_lines.append("# --- Local Imports ---")
+            final_lines.extend(import_groups["local"])
+            final_lines.append("")
 
         # Code principal
         final_lines.extend(code_section)
 
         # Sauvegarde du fichier nettoyé
-        final_content = '\n'.join(final_lines)
-        with open('main_app.py', 'w', encoding='utf-8', newline='\n') as f:
+        final_content = "\n".join(final_lines)
+        with open("main_app.py", "w", encoding="utf-8", newline="\n") as f:
             f.write(final_content)
 
         final_count = len(final_lines)
         total_removed = original_count - final_count
         reduction_percent = (total_removed / original_count) * 100
 
-        print(f"\n✅ NETTOYAGE CONSERVATEUR TERMINÉ:")
+        print("\n✅ NETTOYAGE CONSERVATEUR TERMINÉ:")
         print(f"   • Lignes originales: {original_count:,}")
         print(f"   • Lignes finales: {final_count:,}")
         print(f"   • Lignes optimisées: {total_removed:,} ({reduction_percent:.1f}%)")
@@ -201,8 +208,10 @@ def conservative_cleanup():
     except Exception as e:
         print(f"❌ Erreur: {e}")
         import traceback
+
         traceback.print_exc()
         return False
+
 
 if __name__ == "__main__":
     conservative_cleanup()

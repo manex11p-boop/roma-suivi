@@ -1,23 +1,25 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Test complet du workflow de suppression avec gestion des dates vides/nulles.
 Valide que les calculs d'agrégats ne crashent pas après suppression.
 """
 
-import pytest
-import sqlite3
-import tempfile
 import os
+import sqlite3
+import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
-import sys
+
+import pytest
+
 
 # Ajouter le répertoire src au path pour les imports
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+
 from data.local_repository import LocalRepository
-import inspect
+
 
 # Fonctions helpers sécurisées (extraites de main_app pour éviter les imports UI)
 def _parse_date_safe(raw):
@@ -33,6 +35,7 @@ def _parse_date_safe(raw):
         except (ValueError, TypeError):
             continue
     return None
+
 
 def _week_key_safe(raw, *, fallback_today=False):
     """Calcul sécurisé des clés semaine sans exception."""
@@ -63,7 +66,7 @@ class TestRepository(LocalRepository):
         self.conn = None
         self._degraded_mode = False
 
-    def delete_envoi_safe(self, envoi_id: str, *, soft=True) -> tuple[bool, str|None]:
+    def delete_envoi_safe(self, envoi_id: str, *, soft=True) -> tuple[bool, str | None]:
         """Version adaptée pour les tests qui gère l'absence de colonnes."""
         if not envoi_id or not isinstance(envoi_id, str):
             return False, "ID d'envoi invalide ou vide"
@@ -85,17 +88,17 @@ class TestRepository(LocalRepository):
                 cursor.execute("PRAGMA table_info(envois)")
                 columns = [row[1] for row in cursor.fetchall()]
 
-                if 'deleted_at' in columns:
+                if "deleted_at" in columns:
                     # Soft delete avec deleted_at
                     cursor.execute(
                         "UPDATE envois SET deleted_at = ?, synced = 0, updated_at = ? WHERE id = ?",
-                        (datetime.now().timestamp(), datetime.now().timestamp(), envoi_id)
+                        (datetime.now().timestamp(), datetime.now().timestamp(), envoi_id),
                     )
                     conn.commit()
                     print(f"[OK] Soft delete réussi pour envoi {envoi_id}")
                     return True, None
                 else:
-                    print(f"[WARN] Colonne deleted_at absente, fallback vers hard delete")
+                    print("[WARN] Colonne deleted_at absente, fallback vers hard delete")
                     soft = False  # Fallback vers hard delete
 
             if not soft:
@@ -124,7 +127,7 @@ class TestDeleteFlow:
     @pytest.fixture
     def temp_db(self):
         """Base de données SQLite temporaire pour les tests."""
-        fd, db_path = tempfile.mkstemp(suffix='.db')
+        fd, db_path = tempfile.mkstemp(suffix=".db")
         os.close(fd)
 
         # Créer la structure de base
@@ -132,7 +135,8 @@ class TestDeleteFlow:
         cursor = conn.cursor()
 
         # Table envois avec colonnes requises (compatible avec LocalRepository)
-        cursor.execute("""
+        cursor.execute(
+            """
             CREATE TABLE envois (
                 id TEXT PRIMARY KEY,
                 date_envoi TEXT,
@@ -145,7 +149,8 @@ class TestDeleteFlow:
                 updated_at REAL,
                 created_at REAL DEFAULT (strftime('%s', 'now'))
             )
-        """)
+        """
+        )
 
         # Insertion des données de test avec colonnes complètes
         now_timestamp = datetime.now().timestamp()
@@ -155,12 +160,12 @@ class TestDeleteFlow:
             # B) Date vide
             ("env_B", "", 50.0, 0.0, "en_cours", 0, now_timestamp),
             # C) Date NULL
-            ("env_C", None, 75.0, 75.0, "livré", 0, now_timestamp)
+            ("env_C", None, 75.0, 75.0, "livré", 0, now_timestamp),
         ]
 
         cursor.executemany(
             "INSERT INTO envois (id, date_envoi, quantite_prevue, quantite_recue, statut, synced, modified_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[6]) for d in test_data]
+            [(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[6]) for d in test_data],
         )
 
         conn.commit()
@@ -222,7 +227,7 @@ class TestDeleteFlow:
                 # Ne devrait pas lever d'exception
 
                 if parsed:
-                    week_key = _week_key_safe(date_raw)
+                    _week_key_safe(date_raw)
                     # Ne devrait pas lever d'exception non plus
 
         except Exception as e:
@@ -264,7 +269,8 @@ class TestDeleteFlow:
 
         # Créer une nouvelle table sans deleted_at pour forcer hard delete
         cursor.execute("DROP TABLE envois")
-        cursor.execute("""
+        cursor.execute(
+            """
             CREATE TABLE envois (
                 id TEXT PRIMARY KEY,
                 date_envoi TEXT,
@@ -276,11 +282,15 @@ class TestDeleteFlow:
                 updated_at REAL,
                 created_at REAL DEFAULT (strftime('%s', 'now'))
             )
-        """)
+        """
+        )
 
         # Réinsérer les données
         now_timestamp = datetime.now().timestamp()
-        cursor.execute("INSERT INTO envois (id, date_envoi, quantite_prevue, quantite_recue, statut, synced, modified_at, updated_at) VALUES ('env_test', '', 10.0, 5.0, 'test', 0, ?, ?)", (now_timestamp, now_timestamp))
+        cursor.execute(
+            "INSERT INTO envois (id, date_envoi, quantite_prevue, quantite_recue, statut, synced, modified_at, updated_at) VALUES ('env_test', '', 10.0, 5.0, 'test', 0, ?, ?)",
+            (now_timestamp, now_timestamp),
+        )
         conn.commit()
 
         # Act: Tenter soft delete (devrait faire hard delete)
@@ -305,18 +315,20 @@ class TestDeleteFlow:
         # Assert: Échec avec message d'erreur approprié
         assert not success, "La suppression d'un envoi inexistant devrait échouer"
         assert error is not None, "Un message d'erreur devrait être retourné"
-        assert "non trouvé" in error.lower() or "n'existe pas" in error.lower(), "Le message devrait indiquer que l'envoi n'existe pas"
+        assert (
+            "non trouvé" in error.lower() or "n'existe pas" in error.lower()
+        ), "Le message devrait indiquer que l'envoi n'existe pas"
 
     def test_week_key_calculation_with_mixed_dates(self, repository):
         """Test spécifique des calculs de clés semaine avec des dates mixtes."""
 
         # Test avec différents types de dates
         test_cases = [
-            ("2025-11-01", True),   # Date valide
-            ("", False),            # Date vide
-            (None, False),          # NULL
-            ("invalid", False),     # Format invalide
-            ("2025/11/01", True),   # Format alternatif valide
+            ("2025-11-01", True),  # Date valide
+            ("", False),  # Date vide
+            (None, False),  # NULL
+            ("invalid", False),  # Format invalide
+            ("2025/11/01", True),  # Format alternatif valide
         ]
 
         for date_input, should_succeed in test_cases:

@@ -1,10 +1,11 @@
 import sys
-import os
+
 
 # Ajouter le répertoire courant au path
-sys.path.insert(0, '.')
+sys.path.insert(0, ".")
 
 from src.data.local_repository import LocalRepository
+
 
 # Créer une instance du repository local
 repo = LocalRepository()
@@ -16,7 +17,7 @@ test_payload = {
     "description": "Test envoi avec référence",
     "expediteur": "Test Exp",
     "destinataire": "Test Dest",
-    "statut": "En cours"
+    "statut": "En cours",
 }
 
 print("Création d'un envoi de test...")

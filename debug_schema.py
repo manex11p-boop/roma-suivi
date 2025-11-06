@@ -1,6 +1,7 @@
 import sqlite3
 
-conn = sqlite3.connect('data/suivi.db')
+
+conn = sqlite3.connect("data/suivi.db")
 cursor = conn.cursor()
 
 # Vérifier le schéma de la table envois
@@ -23,7 +24,7 @@ if row:
     print(f"\nDernière ligne créée ({len(row)} colonnes):")
     for i, col in enumerate(columns):
         col_name = col[1]
-        value = row[i] if i < len(row) else 'N/A'
+        value = row[i] if i < len(row) else "N/A"
         print(f"{col_name}: {value}")
 
 conn.close()

@@ -1,3 +1,3 @@
-﻿# -*- coding: utf-8 -*-
-
-# Tests pour ROMA Suivi
+﻿
+
+# Tests pour ROMA Suivi

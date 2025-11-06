@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Suppression ciblée des duplications spécifiques identifiées
 """
+
 
 def targeted_deduplication():
     """Suppression ciblée basée sur l'analyse précédente"""
@@ -11,7 +11,7 @@ def targeted_deduplication():
     print("=" * 50)
 
     try:
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             lines = f.readlines()
 
         original_count = len(lines)
@@ -19,13 +19,13 @@ def targeted_deduplication():
 
         # Duplications spécifiques détectées (garder seulement la première occurrence)
         duplications_to_remove = {
-            '__init__': [703, 820, 1039, 2320, 2662, 2763, 3177],  # Garder ligne 349
-            'paintEvent': [907],  # Garder ligne 736
-            'get_all_envois': [2769, 3351],  # Garder ligne 1354
-            'create_envoi': [2985, 3834],  # Garder ligne 1615
-            'update_envoi': [3120, 4641],  # Garder ligne 1648
-            'delete_envoi': [3144, 4922],  # Garder ligne 1705
-            '_primary_btn': [5390]  # Garder ligne 2359
+            "__init__": [703, 820, 1039, 2320, 2662, 2763, 3177],  # Garder ligne 349
+            "paintEvent": [907],  # Garder ligne 736
+            "get_all_envois": [2769, 3351],  # Garder ligne 1354
+            "create_envoi": [2985, 3834],  # Garder ligne 1615
+            "update_envoi": [3120, 4641],  # Garder ligne 1648
+            "delete_envoi": [3144, 4922],  # Garder ligne 1705
+            "_primary_btn": [5390],  # Garder ligne 2359
         }
 
         # Marquer les lignes à supprimer
@@ -49,7 +49,7 @@ def targeted_deduplication():
                             line = lines[i]
 
                             # Ligne vide: on continue
-                            if line.strip() == '':
+                            if line.strip() == "":
                                 lines_to_remove.add(i)
                                 i += 1
                                 continue
@@ -76,7 +76,7 @@ def targeted_deduplication():
         empty_count = 0
 
         for line in filtered_lines:
-            if line.strip() == '':
+            if line.strip() == "":
                 empty_count += 1
                 if empty_count <= 2:
                     cleaned_lines.append(line)
@@ -85,33 +85,36 @@ def targeted_deduplication():
                 cleaned_lines.append(line)
 
         # Sauvegarde
-        with open('main_app.py', 'w', encoding='utf-8', newline='\n') as f:
+        with open("main_app.py", "w", encoding="utf-8", newline="\n") as f:
             f.writelines(cleaned_lines)
 
         final_count = len(cleaned_lines)
         removed_count = original_count - final_count
         reduction_percent = (removed_count / original_count) * 100
 
-        print(f"\n✅ SUPPRESSION CIBLÉE TERMINÉE:")
+        print("\n✅ SUPPRESSION CIBLÉE TERMINÉE:")
         print(f"   • Lignes originales: {original_count:,}")
         print(f"   • Lignes supprimées: {removed_count:,}")
         print(f"   • Lignes finales: {final_count:,}")
         print(f"   • Réduction: {reduction_percent:.1f}%")
 
         if final_count <= 4000:
-            print(f"   🎉 OBJECTIF ATTEINT: Sous 4000 lignes !")
+            print("   🎉 OBJECTIF ATTEINT: Sous 4000 lignes !")
 
         return True
 
     except Exception as e:
         print(f"❌ Erreur: {e}")
         import traceback
+
         traceback.print_exc()
         return False
+
 
 def get_line_indent(line):
     """Retourne le niveau d'indentation d'une ligne"""
     return len(line) - len(line.lstrip())
+
 
 if __name__ == "__main__":
     targeted_deduplication()

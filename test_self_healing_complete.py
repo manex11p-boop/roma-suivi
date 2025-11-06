@@ -5,7 +5,9 @@ Test de vérification complet du système d'auto-réparation
 
 import os
 import sqlite3
+
 from src.data.local_repository import LocalRepository
+
 
 def test_self_healing_system():
     """Test complet du système d'auto-réparation"""
@@ -27,7 +29,7 @@ def test_self_healing_system():
     existing_cols = [row[1].lower() for row in cursor.fetchall()]
     conn.close()
 
-    required = ['quantite_recue', 'etat_reception', 'commentaire_reception']
+    required = ["quantite_recue", "etat_reception", "commentaire_reception"]
     missing = [col for col in required if col.lower() not in existing_cols]
 
     print(f"   📋 Colonnes requises: {required}")
@@ -69,6 +71,7 @@ def test_self_healing_system():
     print("=" * 50)
 
     return not is_degraded
+
 
 if __name__ == "__main__":
     success = test_self_healing_system()

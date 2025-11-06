@@ -5,7 +5,10 @@ Valide que tous les noms de colonnes sont cohérents entre les couches
 """
 
 import sys
-sys.path.append('.')
+
+
+sys.path.append(".")
+
 
 def test_repository_column_consistency():
     """Test que les corrections dans repository_local.py sont correctes"""
@@ -16,20 +19,20 @@ def test_repository_column_consistency():
 
     # Colonnes attendues selon le schéma DB
     expected_columns = {
-        "quantite_recue",      # ✅ Correct
-        "commentaire_reception", # ✅ Correct
-        "etat_reception",      # ✅ Correct
-        "date_reception",      # ✅ Correct
-        "receptionnaire",      # ✅ Correct
-        "ecart",              # ✅ Correct
-        "updated_at"          # ✅ Correct
+        "quantite_recue",  # ✅ Correct
+        "commentaire_reception",  # ✅ Correct
+        "etat_reception",  # ✅ Correct
+        "date_reception",  # ✅ Correct
+        "receptionnaire",  # ✅ Correct
+        "ecart",  # ✅ Correct
+        "updated_at",  # ✅ Correct
     }
 
     # Anciens noms problématiques qui causaient les plantages
     problematic_columns = {
-        "qte_recue",          # ❌ Ancien nom incorrect
+        "qte_recue",  # ❌ Ancien nom incorrect
         "commentaire_recep",  # ❌ Ancien nom incorrect
-        "etat_recep"          # ❌ Ancien nom incorrect
+        "etat_recep",  # ❌ Ancien nom incorrect
     }
 
     print("✅ Colonnes Correctes (Schéma DB Actuel):")
@@ -37,44 +40,45 @@ def test_repository_column_consistency():
     for col in sorted(expected_columns):
         print(f"   ✓ {col}")
 
-    print(f"\n❌ Anciens Noms Problématiques (Causes de Plantage):")
+    print("\n❌ Anciens Noms Problématiques (Causes de Plantage):")
     print("-" * 55)
     for col in sorted(problematic_columns):
         print(f"   ✗ {col} -> CORRIGÉ")
 
-    print(f"\n📊 Résumé des Corrections Repository:")
+    print("\n📊 Résumé des Corrections Repository:")
     print("-" * 40)
-    print(f"✅ quantite_recue: Remplace 'qte_recue' dans les requêtes UPDATE")
-    print(f"✅ commentaire_reception: Remplace 'commentaire_recep' dans mark_received")
-    print(f"✅ etat_reception: Déjà correct dans repository")
+    print("✅ quantite_recue: Remplace 'qte_recue' dans les requêtes UPDATE")
+    print("✅ commentaire_reception: Remplace 'commentaire_recep' dans mark_received")
+    print("✅ etat_reception: Déjà correct dans repository")
 
     return True
+
 
 def test_main_app_updates_consistency():
     """Test que les corrections dans main_app.py sont cohérentes"""
 
-    print(f"\n\n=== Vérification Payload Updates main_app.py ===\n")
+    print("\n\n=== Vérification Payload Updates main_app.py ===\n")
 
     # Payload corrigé dans _mark_received (fallback)
     corrected_payload = {
-        "quantite_recue": 5,           # ✅ Correct
-        "ecart": 0,                   # ✅ Correct
+        "quantite_recue": 5,  # ✅ Correct
+        "ecart": 0,  # ✅ Correct
         "date_reception": "2025-11-04 09:00:00",  # ✅ Correct
         "receptionnaire": "TestUser",  # ✅ Correct
         "etat_reception": "Conforme",  # ✅ Correct
-        "commentaire_reception": "RAS", # ✅ Correct
-        "statut": "Clôturé"           # ✅ Correct
+        "commentaire_reception": "RAS",  # ✅ Correct
+        "statut": "Clôturé",  # ✅ Correct
     }
 
     # Mappings Supabase corrigés
     corrected_mappings = {
-        "quantite_recue": "qty_received",       # ✅ Correct
-        "etat_reception": "delivery_state",     # ✅ Correct
-        "commentaire_reception": "comment_receipt", # ✅ Correct
+        "quantite_recue": "qty_received",  # ✅ Correct
+        "etat_reception": "delivery_state",  # ✅ Correct
+        "commentaire_reception": "comment_receipt",  # ✅ Correct
         "ecart": "gap",
         "date_reception": "received_at",
         "receptionnaire": "note_receipt",
-        "statut": "status"
+        "statut": "status",
     }
 
     print("🔧 Payload UPDATE Corrigé (_mark_received fallback):")
@@ -82,24 +86,25 @@ def test_main_app_updates_consistency():
     for key, value in corrected_payload.items():
         print(f"   ✓ {key}: {type(value).__name__} = {value}")
 
-    print(f"\n🗺️  Mappings UI Supabase Corrigés:")
+    print("\n🗺️  Mappings UI Supabase Corrigés:")
     print("-" * 35)
     for ui_key, canonical in corrected_mappings.items():
         print(f"   ✓ {ui_key} -> {canonical}")
 
     return True
 
+
 def test_data_type_validation():
     """Test la validation des types de données numériques"""
 
-    print(f"\n\n=== Test Validation Types de Données ===\n")
+    print("\n\n=== Test Validation Types de Données ===\n")
 
     # Test des conversions sécurisées
     test_cases = [
         (10, 5, 5, "Calcul normal"),
         ("10", "5", 5, "Conversion string vers int"),
         (0, 0, 0, "Valeurs zéro"),
-        (10, 15, -5, "Écart négatif (sur-réception)")
+        (10, 15, -5, "Écart négatif (sur-réception)"),
     ]
 
     print("🔢 Tests de Calcul d'Écart Sécurisé:")
@@ -126,16 +131,17 @@ def test_data_type_validation():
 
     return True
 
+
 def test_error_handling():
     """Test la gestion d'erreurs robuste"""
 
-    print(f"\n\n=== Test Gestion d'Erreurs Robuste ===\n")
+    print("\n\n=== Test Gestion d'Erreurs Robuste ===\n")
 
     error_scenarios = [
         "Colonne inconnue en base de données",
         "Type de données incorrect (string au lieu d'int)",
         "Valeur NULL dans champ obligatoire",
-        "Erreur de connexion à la base de données"
+        "Erreur de connexion à la base de données",
     ]
 
     print("🛡️  Scénarios d'Erreur Gérés:")
@@ -143,17 +149,18 @@ def test_error_handling():
 
     for scenario in error_scenarios:
         print(f"   ✓ {scenario}")
-        print(f"     -> Try/catch avec message utilisateur clair")
-        print(f"     -> Logging détaillé pour diagnostic")
+        print("     -> Try/catch avec message utilisateur clair")
+        print("     -> Logging détaillé pour diagnostic")
 
-    print(f"\n💡 Avantages de la Gestion d'Erreur Améliorée:")
+    print("\n💡 Avantages de la Gestion d'Erreur Améliorée:")
     print("-" * 50)
-    print(f"   ✓ Plus de plantages silencieux")
-    print(f"   ✓ Messages d'erreur informatifs pour l'utilisateur")
-    print(f"   ✓ Logs détaillés pour le débogage")
-    print(f"   ✓ Application reste stable même en cas d'erreur DB")
+    print("   ✓ Plus de plantages silencieux")
+    print("   ✓ Messages d'erreur informatifs pour l'utilisateur")
+    print("   ✓ Logs détaillés pour le débogage")
+    print("   ✓ Application reste stable même en cas d'erreur DB")
 
     return True
+
 
 if __name__ == "__main__":
     print("🎯 VALIDATION FINALE - Corrections Critiques Réception")
@@ -163,7 +170,7 @@ if __name__ == "__main__":
         test_repository_column_consistency,
         test_main_app_updates_consistency,
         test_data_type_validation,
-        test_error_handling
+        test_error_handling,
     ]
 
     passed = 0
@@ -176,18 +183,18 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"❌ Erreur dans {test_func.__name__}: {e}")
 
-    print(f"\n" + "=" * 65)
+    print("\n" + "=" * 65)
     if passed == total:
         print("🎉 TOUS LES TESTS RÉUSSIS !")
         print("   Le système de réception est maintenant entièrement corrigé.")
         print("   Aucun plantage ne devrait se produire lors du mark_received.")
-        print(f"\n✅ Corrections Appliquées:")
-        print(f"   • Repository: quantite_recue, commentaire_reception")
-        print(f"   • Main App: Payload updates & mappings Supabase")
-        print(f"   • Validation: Types numériques sécurisés")
-        print(f"   • Robustesse: Gestion d'erreurs complète")
+        print("\n✅ Corrections Appliquées:")
+        print("   • Repository: quantite_recue, commentaire_reception")
+        print("   • Main App: Payload updates & mappings Supabase")
+        print("   • Validation: Types numériques sécurisés")
+        print("   • Robustesse: Gestion d'erreurs complète")
     else:
         print(f"❌ {total - passed}/{total} tests ont échoué")
         print("   Vérifier les corrections dans repository_local.py et main_app.py")
 
-    print(f"\n💡 Prêt pour test utilisateur: Marquer une réception dans l'interface !")
+    print("\n💡 Prêt pour test utilisateur: Marquer une réception dans l'interface !")

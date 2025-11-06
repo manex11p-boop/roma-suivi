@@ -1,11 +1,14 @@
 """
 Test pour vérifier que la valeur "Référence" apparaît dans la liste après création
 """
-import pytest
-import tempfile
+
 import os
 import sys
+import tempfile
 from pathlib import Path
+
+import pytest
+
 
 # Ajouter le répertoire parent au path pour imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -19,16 +22,18 @@ class TestReferenceListWire:
     @pytest.fixture
     def temp_db_path(self):
         """Crée une base SQLite temporaire avec la table envois"""
-        with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
             db_path = tmp.name
 
         # Créer la table envois avec le schéma réel utilisé par l'application
         import sqlite3
+
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
         # Table avec colonne reference (comme dans la vraie base)
-        cursor.execute("""
+        cursor.execute(
+            """
             CREATE TABLE envois (
                 id TEXT PRIMARY KEY,
                 ref TEXT DEFAULT '',
@@ -59,7 +64,8 @@ class TestReferenceListWire:
                 deleted_at REAL DEFAULT NULL,
                 device_id TEXT DEFAULT 'local'
             )
-        """)
+        """
+        )
 
         conn.commit()
         conn.close()
@@ -91,7 +97,7 @@ class TestReferenceListWire:
             "expediteur": "Exp Test",
             "destinataire": "Dest Test",
             "quantite_prevue": 5,
-            "statut": "En préparation"
+            "statut": "En préparation",
         }
 
         # Act 1 - Créer l'envoi
@@ -120,10 +126,13 @@ class TestReferenceListWire:
         assert target_envoi is not None, "Envoi cible doit être trouvé"
 
         # Vérification clé : la référence doit être présente avec la bonne valeur
-        assert "reference" in target_envoi, "La clé 'reference' doit être présente dans l'item retourné"
+        assert (
+            "reference" in target_envoi
+        ), "La clé 'reference' doit être présente dans l'item retourné"
         actual_reference = target_envoi["reference"]
-        assert actual_reference == "UT-REF-001", \
-            f"Référence attendue: 'UT-REF-001', trouvée: '{actual_reference}'"
+        assert (
+            actual_reference == "UT-REF-001"
+        ), f"Référence attendue: 'UT-REF-001', trouvée: '{actual_reference}'"
 
     def test_reference_empty_in_list(self, data_layer):
         """Test que les références vides apparaissent correctement dans la liste"""
@@ -134,7 +143,7 @@ class TestReferenceListWire:
             "expediteur": "Exp",
             "destinataire": "Dest",
             "quantite_prevue": 3,
-            "statut": "En cours"
+            "statut": "En cours",
         }
 
         created_id = data_layer.create_envoi(payload_no_ref)
@@ -162,15 +171,17 @@ class TestReferenceListWire:
                 "description": f"Multi test {i+1}",
                 "expediteur": f"Exp{i+1}",
                 "destinataire": f"Dest{i+1}",
-                "quantite_prevue": i+1,
-                "statut": "En préparation"
+                "quantite_prevue": i + 1,
+                "statut": "En préparation",
             }
             created_id = data_layer.create_envoi(payload)
             created_ids.append(created_id)
 
         # Lister tous les envois
         envois_list = data_layer.get_all_envois()
-        assert len(envois_list) >= len(references_to_test), "Liste doit contenir tous les envois créés"
+        assert len(envois_list) >= len(
+            references_to_test
+        ), "Liste doit contenir tous les envois créés"
 
         # Vérifier que chaque référence créée est trouvable dans la liste
         found_references = set()
@@ -180,5 +191,6 @@ class TestReferenceListWire:
                 if ref in references_to_test:
                     found_references.add(ref)
 
-        assert found_references == set(references_to_test), \
-            f"Toutes les références doivent être trouvées. Attendues: {references_to_test}, trouvées: {found_references}"
+        assert found_references == set(
+            references_to_test
+        ), f"Toutes les références doivent être trouvées. Attendues: {references_to_test}, trouvées: {found_references}"

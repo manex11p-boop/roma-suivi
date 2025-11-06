@@ -1,13 +1,30 @@
 ﻿# fix_db_encoding.py
-import sys
 import os
+import sys
+
+
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 import sqlite3
+
 from ui_text import fix_mojibake
+
 
 DB = "envois.db"  # adapte si besoin
 
-FIELDS = ["type","description","expediteur","destinataire","adresse","etat_reception","receptionnaire","mode","transporteur","commentaire_reception","statut"]
+FIELDS = [
+    "type",
+    "description",
+    "expediteur",
+    "destinataire",
+    "adresse",
+    "etat_reception",
+    "receptionnaire",
+    "mode",
+    "transporteur",
+    "commentaire_reception",
+    "statut",
+]
+
 
 def run():
     conn = sqlite3.connect(DB)
@@ -22,7 +39,7 @@ def run():
         fixes = 0
         for r in rows:
             rowid = r[0]
-            data = dict(zip(cols, r[1:] ))
+            data = dict(zip(cols, r[1:]))
             changed = False
             for f in FIELDS:
                 if f in data and isinstance(data[f], str):
@@ -40,6 +57,7 @@ def run():
             print(f"Table {t}: {fixes} lignes corrigées")
     conn.commit()
     conn.close()
+
 
 if __name__ == "__main__":
     run()

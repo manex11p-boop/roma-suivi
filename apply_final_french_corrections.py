@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Corrections orthographiques françaises complètes pour main_app.py
 Version finale - application sur fichier fonctionnel
 """
+
 
 def apply_french_orthography_corrections():
     """Applique les corrections d'orthographe française complètes"""
@@ -20,13 +20,11 @@ def apply_french_orthography_corrections():
         "État Réception": "État Réception",
         "Commentaire Réception": "Commentaire Réception",
         "Coût Transport": "Coût Transport",
-
         # Corrections d'abréviations en noms complets
         "commentaire_recp": "commentaire_reception",
         "qte_prevue": "quantite_prevue",
         "qte_recue": "quantite_receptionnee",
         "etat_recep": "etat_reception",
-
         # Accents et caractères français
         "Ecart": "Écart",
         "Etat": "État",
@@ -39,35 +37,29 @@ def apply_french_orthography_corrections():
         "Réceptionnee": "Réceptionnée",
         "Cout": "Coût",
         "Delai": "Délai",
-
         # Terminologie standard
         "Non-conforme": "Non conforme",
         "En attente": "En attente",
         "Action requise": "Action requise",
-
         # Corrections de coquilles courantes
         "recep": "réception",
         "recp": "réception",
         "transp": "transport",
         "qprev": "quantite_prevue",
         "qrec": "quantite_receptionnee",
-
         # Interface utilisateur
         "Gestion des Envois": "Gestion des Envois",
         "Application PyQt5": "Application PyQt5",
-
         # Noms de colonnes dans les tableaux
         "Date Envoi": "Date Envoi",
         "Date Prévue": "Date Prévue",
         "Date Réception": "Date Réception",
         "Poids (kg)": "Poids (kg)",
         "Transporteur": "Transporteur",
-
         # Messages d'interface
         "Erreur accès colonne": "Erreur d'accès à la colonne",
         "accès sécurisé": "accès sécurisé",
         "gestion robuste": "gestion robuste",
-
         # Corrections de mojibake restant
         "Ã©": "é",
         "Ã¨": "è",
@@ -81,7 +73,7 @@ def apply_french_orthography_corrections():
 
     try:
         # Lecture du fichier
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             content = f.read()
 
         corrections_applied = []
@@ -97,16 +89,16 @@ def apply_french_orthography_corrections():
         import re
 
         # Correction des accents dans les commentaires
-        content = re.sub(r'# (\w+) (\w+) des (\w+)', r'# \1 \2 des \3', content)
+        content = re.sub(r"# (\w+) (\w+) des (\w+)", r"# \1 \2 des \3", content)
 
         # Normalisation des espaces autour des signes de ponctuation français
-        content = re.sub(r' :', ' :', content)
-        content = re.sub(r' ;', ' ;', content)
-        content = re.sub(r' !', ' !', content)
-        content = re.sub(r' \?', ' ?', content)
+        content = re.sub(r" :", " :", content)
+        content = re.sub(r" ;", " ;", content)
+        content = re.sub(r" !", " !", content)
+        content = re.sub(r" \?", " ?", content)
 
         # Sauvegarde avec BOM UTF-8 pour compatibilité Windows
-        with open('main_app.py', 'w', encoding='utf-8-sig', newline='\n') as f:
+        with open("main_app.py", "w", encoding="utf-8-sig", newline="\n") as f:
             f.write(content)
 
         print("✅ Corrections orthographiques appliquées avec succès")
@@ -125,6 +117,7 @@ def apply_french_orthography_corrections():
     except Exception as e:
         print(f"❌ Erreur lors des corrections: {e}")
         return False
+
 
 if __name__ == "__main__":
     apply_french_orthography_corrections()

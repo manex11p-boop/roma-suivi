@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Correction des erreurs de syntaxe Python dans main_app.py
 """
+
 
 def fix_python_syntax():
     """Corrige les erreurs de syntaxe Python spécifiques"""
     try:
         # Lecture du fichier
-        with open('main_app.py', 'r', encoding='utf-8') as f:
+        with open("main_app.py", encoding="utf-8") as f:
             content = f.read()
 
         fixes_applied = []
 
         # Fix 1: Correction de l'import reportlab mal formé
-        wrong_import = 'from reportlab.platypus import SimpleDocTemplate, Table, TableStyle", Spacer'
-        correct_import = 'from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Spacer'
+        wrong_import = (
+            'from reportlab.platypus import SimpleDocTemplate, Table, TableStyle", Spacer'
+        )
+        correct_import = (
+            "from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Spacer"
+        )
 
         if wrong_import in content:
             content = content.replace(wrong_import, correct_import)
@@ -44,19 +48,19 @@ def fix_python_syntax():
 
         # Fix 5: Suppression des caractères de contrôle restants
         control_chars = {
-            '\x00': '',  # Null
-            '\x01': '',  # Start of Heading
-            '\x02': '',  # Start of Text
-            '\x03': '',  # End of Text
-            '\x04': '',  # End of Transmission
-            '\x05': '',  # Enquiry
-            '\x06': '',  # Acknowledge
-            '\x07': '',  # Bell
-            '\x08': '',  # Backspace
-            '\x0b': '',  # Vertical Tab
-            '\x0c': '',  # Form Feed
-            '\x0e': '',  # Shift Out
-            '\x0f': '',  # Shift In
+            "\x00": "",  # Null
+            "\x01": "",  # Start of Heading
+            "\x02": "",  # Start of Text
+            "\x03": "",  # End of Text
+            "\x04": "",  # End of Transmission
+            "\x05": "",  # Enquiry
+            "\x06": "",  # Acknowledge
+            "\x07": "",  # Bell
+            "\x08": "",  # Backspace
+            "\x0b": "",  # Vertical Tab
+            "\x0c": "",  # Form Feed
+            "\x0e": "",  # Shift Out
+            "\x0f": "",  # Shift In
         }
 
         for ctrl_char, replacement in control_chars.items():
@@ -65,7 +69,7 @@ def fix_python_syntax():
                 fixes_applied.append(f"Caractère de contrôle {repr(ctrl_char)} supprimé")
 
         # Sauvegarde
-        with open('main_app.py', 'w', encoding='utf-8') as f:
+        with open("main_app.py", "w", encoding="utf-8") as f:
             f.write(content)
 
         print("🔧 Correction syntaxe Python terminée")
@@ -82,6 +86,7 @@ def fix_python_syntax():
     except Exception as e:
         print(f"❌ Erreur lors de la correction syntaxe: {e}")
         return False
+
 
 if __name__ == "__main__":
     fix_python_syntax()
