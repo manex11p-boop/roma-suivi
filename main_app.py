@@ -2218,6 +2218,23 @@ class MainWindow(QMainWindow):
 
                         return False, str(e)
 
+                def delete_envoi_safe(self, envoi_id: str, *, soft: bool = True):
+                    """
+                    Wrapper tolérant : appelle delete_envoi_safe du repo si présent,
+                    sinon fallback sur delete_envoi. Ne lève jamais d'exception côté UI.
+                    """
+                    try:
+                        if hasattr(self.repo, "delete_envoi_safe"):
+                            return self.repo.delete_envoi_safe(envoi_id, soft=soft)
+                        # Fallback: appel standard
+                        return self.delete_envoi(envoi_id)
+                    except Exception as e:
+                        import logging
+                        logging.getLogger(__name__).error(
+                            "delete_envoi_safe error: %s", e, exc_info=True
+                        )
+                        return (False, str(e))
+
             self._data_layer = SQLiteAdapter()
 
             # 🔧 Vérification du mode dégradé après initialisation
@@ -3055,6 +3072,20 @@ class MainWindow(QMainWindow):
                     except Exception as e:
 
                         return False, str(e)
+
+                def delete_envoi_safe(self, envoi_id: str, *, soft: bool = True):
+                    """
+                    Wrapper tolérant : appelle delete_envoi. Ne lève jamais d'exception côté UI.
+                    Note: Supabase ne supporte pas directement le soft delete ici.
+                    """
+                    try:
+                        return self.delete_envoi(envoi_id)
+                    except Exception as e:
+                        import logging
+                        logging.getLogger(__name__).error(
+                            "delete_envoi_safe error: %s", e, exc_info=True
+                        )
+                        return (False, str(e))
 
             self._data_layer = SupabaseAdapter(self.supabase_client)
 
@@ -5440,7 +5471,11 @@ class MainWindow(QMainWindow):
             return
 
         # Utilisation de la nouvelle méthode sécurisée delete_envoi_safe
-        success, error = self._data_layer.delete_envoi_safe(envoi_id, soft=True)
+        try:
+            success, error = self._data_layer.delete_envoi_safe(envoi_id, soft=True)
+        except Exception as e:
+            self._log_debug(f"[DELETE-SAFE] exception absorbée: {e!r}")
+            success, error = False, str(e)
 
         if not success:
             self._show_deletion_error(error, envoi_id, label)
