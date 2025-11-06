@@ -328,9 +328,15 @@ class LocalRepository:
             logger = logging.getLogger(__name__)
             now_timestamp = time.time()  # Unix timestamp comme le système existant
 
-            # [QTP] Detect actual column name for quantite_prevue
+            # [QTP]/[TYPE] Detect actual column names via PRAGMA
             cursor.execute("PRAGMA table_info(envois)")
             existing_cols = {row[1] for row in cursor.fetchall()}
+
+            col_type = (
+                "type"
+                if "type" in existing_cols
+                else "type_envoi" if "type_envoi" in existing_cols else "kind" if "kind" in existing_cols else None
+            )
 
             # Map logical key to actual column name
             col_qtp = (
@@ -346,7 +352,6 @@ class LocalRepository:
             insert_data = {
                 "id": envoi_id,
                 "statut": data.get("statut", "En préparation"),
-                "type_envoi": data.get("type_envoi", data.get("type", "")),
                 "reference": data.get("reference", ""),
                 "description": data.get("description", ""),
                 "expediteur": data.get("expediteur", ""),
@@ -372,6 +377,14 @@ class LocalRepository:
                 "cout_transport": data.get("cout_transport", 0),
                 "updated_at": now_timestamp,
             }
+
+            if col_type and data.get("type") is not None:
+                insert_data[col_type] = data.get("type")
+                logger.debug("[TYPE] insert column=%s value=%r", col_type, data.get("type"))
+
+            if "type_envoi" in existing_cols and col_type != "type_envoi":
+                # Conserver la valeur précédente si la colonne existe mais n'est pas sélectionnée via col_type
+                insert_data["type_envoi"] = data.get("type_envoi", data.get("type", ""))
 
             # Add quantite_prevue only if column exists
             if col_qtp:
@@ -539,14 +552,14 @@ class LocalRepository:
             query = """
                       SELECT
                         id,
-                        type,
+                                                COALESCE(type, type_envoi, kind) AS type,
                         description,
                         expediteur,
                         destinataire,
                         adresse,
                         date_envoi,
                         statut,
-                        qte_prevue AS quantite_prevue,
+                                                COALESCE(quantite_prevue, qte_prevue) AS quantite_prevue,
                         quantite_recue,
                         ecart,
                         COALESCE(reference, ref) AS reference,
@@ -639,6 +652,10 @@ class LocalRepository:
                 logger.debug(
                     "[QTP] list first quantite_prevue=%r",
                     rows[0]["quantite_prevue"] if "quantite_prevue" in rows[0].keys() else None,
+                )
+                logger.debug(
+                    "[TYPE] list sample value=%r",
+                    rows[0]["type"] if "type" in rows[0].keys() else None,
                 )
 
             # Convertir en dictionnaires avec normalisation

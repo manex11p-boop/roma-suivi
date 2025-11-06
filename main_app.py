@@ -1938,6 +1938,9 @@ class MainWindow(QMainWindow):
         "qte prévue": "quantite_prevue",
         "qte prevue": "quantite_prevue",
         "quantite prevue": "quantite_prevue",
+        "type": "type",
+        "type d'envoi": "type",
+        "type de matériel": "type",
     }
 
     def key_for_header(self, h: str) -> str:
@@ -3972,6 +3975,30 @@ class MainWindow(QMainWindow):
 
             pass
 
+    def _get_type_form_value(self):
+        """
+        Retourne le type d’envoi depuis QComboBox ou QLineEdit,
+        en supportant plusieurs noms de widgets.
+        """
+
+        candidates = ("in_type", "input_type", "combo_type", "cb_type", "type_input", "typeEdit")
+        for name in candidates:
+            w = getattr(self, name, None)
+            if not w:
+                continue
+            try:
+                if hasattr(w, "currentText"):
+                    val = (w.currentText() or "").strip()
+                elif hasattr(w, "text"):
+                    val = (w.text() or "").strip()
+                else:
+                    val = None
+            except Exception:
+                val = None
+            if val:
+                return val
+        return None
+
     def _create_envoi(self):
         """Create a new envoi from form data - UI-safe with comprehensive error handling"""
         # Permission: Direction (2) cannot create envois
@@ -3980,24 +4007,30 @@ class MainWindow(QMainWindow):
             return
 
         try:
+            # --- TYPE (combo/texte robuste) ---
+            type_val = self._get_type_form_value()
+            self._log_debug(f"[TYPE] form value={type_val!r}")
+
+            # --- Qté prévue (string -> float sûr, pas de 0 forcé) ---
+            raw_qtp = ""
+            for wname in ("in_qprev", "input_quantite_prevue", "qte_prevue_input", "quantite_prevue_input"):
+                w = getattr(self, wname, None)
+                if w and hasattr(w, "text"):
+                    raw_qtp = (w.text() or "").strip()
+                    break
+            try:
+                qtp_val = float(raw_qtp.replace(",", ".")) if raw_qtp else None
+            except ValueError:
+                qtp_val = None
+            self._log_debug(f"[QTP] form raw={raw_qtp!r} -> parsed={qtp_val!r}")
+
             # Let Supabase generate the ID automatically; do not collect an ID in the UI.
-            type_envoi = self.in_type.currentText()
             desc = self.in_desc.text().strip()
             reference = self.in_reference.text().strip()
 
             # [REF-PROBE] Traçage form reference
             ref_val = self.in_reference.text().strip() if hasattr(self, "in_reference") else None
             self._log_debug(f"[REF-PROBE] form reference = {ref_val!r}")
-
-            qprev_text = self.in_qprev.text().strip()
-
-            # [QTP] Parse quantité prévue avec traçage
-            raw = self.in_qprev.text().strip() if hasattr(self, "in_qprev") else ""
-            try:
-                qte_prev = float(raw.replace(",", ".")) if raw else None
-            except ValueError:
-                qte_prev = None
-            self._log_debug(f"[QTP] form raw={raw!r} -> parsed={qte_prev!r}")
 
             exp = self.in_exped.text().strip()
             dest = self.in_dest.text().strip()
@@ -4041,7 +4074,7 @@ class MainWindow(QMainWindow):
             mode = self.in_mode.currentText()
             cout = to_float(self.in_cout.text().strip(), 0.0)
 
-            if not type_envoi or qte_prev is None or not exp or not dest:
+            if not type_val or qtp_val is None or not exp or not dest:
                 QMessageBox.warning(
                     self,
                     "Champs manquants",
@@ -4051,12 +4084,12 @@ class MainWindow(QMainWindow):
 
             # (no fallback needed; ETA was computed from spinboxes)
             payload = {
-                "type": type_envoi,  # Corrected: type_envoi -> type
+                "type": type_val,
                 "description": desc,
                 "reference": reference,
-                "quantite_prevue": qte_prev,  # [QTP] Use parsed float value
-                "quantite_recue": 0,  # Corrected: qte_recue -> quantite_recue
-                "ecart": qte_prev if qte_prev else 0,  # Use parsed value for ecart
+                "quantite_prevue": qtp_val,
+                "quantite_recue": 0,
+                "ecart": qtp_val if qtp_val else 0,
                 "expediteur": exp,
                 "destinataire": dest,
                 "adresse": addr,
@@ -4065,12 +4098,12 @@ class MainWindow(QMainWindow):
                 "statut": "En attente",
                 "receptionnaire": "",
                 "date_reception": "",
-                "etat_reception": "",  # Corrected: etat_recep -> etat_reception
-                "commentaire_reception": "",  # Corrected: commentaire_recep -> commentaire_reception
+                "etat_reception": "",
+                "commentaire_reception": "",
                 "date_prevue": dprev,
                 "poids_kg": poids,
                 "transporteur": transp,
-                "mode": mode,  # Corrected: mode_transport -> mode
+                "mode": mode,
                 "cout_transport": cout,
             }
 
@@ -4780,17 +4813,25 @@ class MainWindow(QMainWindow):
 
                 r[idx["delai"]] = ""
 
-            # Convert row data to dict for mapping
-            row_dict = {headers[k]: r[k] for k in range(len(headers)) if k < len(r)}
+            # Convert row data to dict for mapping (store both raw and canonical keys)
+            row_dict = {}
+            for k, header_text in enumerate(headers):
+                if k >= len(r):
+                    continue
+                value = r[k]
+                row_dict[header_text] = value
+                canonical = self.key_for_header(header_text)
+                row_dict[canonical] = value
 
             for j, header_text in enumerate(headers):
                 # Use header-to-key mapping for value lookup
                 data_key = self.key_for_header(header_text)
                 val = row_dict.get(data_key, None)
 
-                # Fallback to original value if mapping doesn't exist
-                if val is None and j < len(r):
-                    val = r[j]
+                if i == 0 and j == 0:
+                    self._log_debug(
+                        f"[TYPE] grid sample value={row_dict.get('type')!r}"
+                    )
 
                 # [REF] log the grid cell value for the Référence column
                 try:
@@ -4801,9 +4842,8 @@ class MainWindow(QMainWindow):
                 except Exception:
                     pass
 
-                # [QTP] Format numeric values (only if not None)
-                if isinstance(val, (int, float)):
-                    # Format: 50.00 → 50 ; 50.50 → 50.5
+                # Format Qté prévue uniquement si valeur numérique
+                if data_key == "quantite_prevue" and isinstance(val, (int, float)):
                     val = f"{val:.2f}".rstrip("0").rstrip(".")
 
                 # [QTP] Log for quantite_prevue column (once per refresh)
