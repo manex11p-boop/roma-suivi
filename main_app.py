@@ -4275,6 +4275,8 @@ class MainWindow(QMainWindow):
         ok, err = self._data_layer.delete_envoi(envoi_id)
         if not ok:
             QMessageBox.critical(self, "Erreur", f"Suppression impossible: {err}")
+        else:
+            QMessageBox.information(self, "Suppression réussie", f"Envoi {label} supprimé avec succès.")
         self._populate_list()
         self._refresh_stats()
         self._refresh_dashboard()
