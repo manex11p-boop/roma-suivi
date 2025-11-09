@@ -1265,7 +1265,7 @@ class MainWindow(QMainWindow):
 
                             # ✅ CORRECTION : Calcul de l'écart avec VRAIS noms DB
                             qte_prevue = safe_numeric(envoi.get("quantite_prevue", 0), 0.0)
-                            qte_recue = safe_numeric(envoi.get("qte_recue", 0), 0.0)
+                            qte_recue = safe_numeric(envoi.get("quantite_recue", 0), 0.0)
                             ecart_calcule = qte_prevue - qte_recue if (qte_prevue > 0 or qte_recue > 0) else 0
 
                             # Construire ligne UI dans l'ordre attendu - UTILISER LES VRAIS NOMS DB
