@@ -5553,6 +5553,12 @@ class MainWindow(QMainWindow):
         4. Conforme (Tout est OK) - Vert #16A34A
         """
         try:
+            # VÉRIFICATION PRIORITAIRE : Si un statut explicite est défini en base (par Admin),
+            # il prend la priorité absolue sur le calcul automatique
+            statut_stocke = safe_get_column(envoi_row, idx, "statut", "").strip()
+            if statut_stocke:
+                return statut_stocke
+
             # Récupération sécurisée des données avec safe_get_column
             qte_recue = to_float(safe_get_column(envoi_row, idx, "qrec", 0), 0)
             ecart = to_float(safe_get_column(envoi_row, idx, "ecart", 0), 0)
