@@ -911,6 +911,7 @@ class LocalRepository:
 
                       FROM envois
 
+                     WHERE deleted_at IS NULL OR deleted_at = 0
                      """
 
             params = {}
