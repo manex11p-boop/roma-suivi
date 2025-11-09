@@ -10,7 +10,25 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 Requires python-dotenv to load .env and supabase client from supabase.
+
+
+
+
+
+
 
 
 
@@ -22,7 +40,19 @@ This module exposes a SupabaseClient class with basic CRUD used by the app,
 
 
 
+
+
+
+
+
+
 and a shared, lazy-loaded client instance.
+
+
+
+
+
+
 
 
 
@@ -81,13 +111,31 @@ def get_client() -> "SupabaseClient":
 
 
 
+
+
+
+
+
+
     Returns a shared, lazy-loaded instance of the Supabase client.
 
 
 
 
 
+
+
+
+
+
+
     Initializes the client on first call.
+
+
+
+
+
+
 
 
 
@@ -123,13 +171,31 @@ def supabase_is_online() -> bool:
 
 
 
+
+
+
+
+
+
     Checks if the Supabase service is reachable and healthy.
 
 
 
 
 
+
+
+
+
+
+
     Uses the shared client instance.
+
+
+
+
+
+
 
 
 
@@ -164,13 +230,31 @@ class SupabaseClient:
 
 
 
+
+
+
+
+
+
     A wrapper for Supabase interactions, with a fallback to raw requests if the
 
 
 
 
 
+
+
+
+
+
+
     official client fails to initialize (e.g., due to dependency conflicts).
+
+
+
+
+
+
 
 
 

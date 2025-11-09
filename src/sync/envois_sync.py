@@ -4,7 +4,19 @@
 
 
 
+
+
+
+
+
+
 Service for synchronizing 'envois' data with Supabase.
+
+
+
+
+
+
 
 
 
@@ -31,13 +43,31 @@ class EnvoisSyncService:
 
 
 
+
+
+
+
+
+
     A service to handle the synchronization of shipment (envoi) data
 
 
 
 
 
+
+
+
+
+
+
     between the local application and the Supabase backend.
+
+
+
+
+
+
 
 
 
@@ -52,7 +82,19 @@ class EnvoisSyncService:
 
 
 
+
+
+
+
+
+
         Initializes the sync service, obtaining a Supabase client instance.
+
+
+
+
+
+
 
 
 
@@ -79,7 +121,25 @@ class EnvoisSyncService:
 
 
 
+
+
+
+
+
+
         Upserts a list of Envoi objects to the Supabase 'envois' table.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -97,7 +157,25 @@ class EnvoisSyncService:
 
 
 
+
+
+
+
+
+
         Supabase client's generic `rest_upsert` functionality.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -115,7 +193,25 @@ class EnvoisSyncService:
 
 
 
+
+
+
+
+
+
             envois: A list of `Envoi` model instances to be upserted.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -133,7 +229,19 @@ class EnvoisSyncService:
 
 
 
+
+
+
+
+
+
             True if the upsert operation was successful, False otherwise.
+
+
+
+
+
+
 
 
 

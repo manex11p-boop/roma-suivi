@@ -4,7 +4,25 @@
 
 
 
+
+
+
+
+
+
 RowColorDelegate — Coloration des lignes selon statut et date_prevue
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -22,7 +40,19 @@ Règles:
 
 
 
+
+
+
+
+
+
 - Rouge   : statut == "Action requise" OU (date_prevue < aujourd'hui ET statut != "Conforme")
+
+
+
+
+
+
 
 
 
@@ -34,7 +64,19 @@ Règles:
 
 
 
+
+
+
+
+
+
 - Vert    : statut == "Conforme"
+
+
+
+
+
+
 
 
 

@@ -4,7 +4,19 @@
 
 
 
+
+
+
+
+
+
 Repository for interacting with the Supabase backend.
+
+
+
+
+
+
 
 
 
@@ -30,7 +42,19 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
     A repository class for handling data operations with the Supabase backend.
+
+
+
+
+
+
 
 
 
@@ -42,7 +66,19 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
     manipulating 'envois' data.
+
+
+
+
+
+
 
 
 
@@ -57,7 +93,19 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
         Initializes the repository, obtaining a Supabase client instance.
+
+
+
+
+
+
 
 
 
@@ -82,7 +130,25 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
         Retrieves all 'envois' from the Supabase table and maps them to Envoi models.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -100,7 +166,19 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
             A list of `Envoi` model instances.
+
+
+
+
+
+
 
 
 
@@ -141,7 +219,25 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
         Retrieves a single 'envoi' by its ID.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -159,7 +255,25 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
             envoi_id: The UUID of the envoi to retrieve.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -177,7 +291,19 @@ class SupabaseRepository:
 
 
 
+
+
+
+
+
+
             An `Envoi` model instance if found, otherwise None.
+
+
+
+
+
+
 
 
 

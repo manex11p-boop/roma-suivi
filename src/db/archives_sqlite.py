@@ -13,7 +13,19 @@ ARCHIVE_SCHEMA = """
 
 
 
+
+
+
+
+
+
 CREATE TABLE IF NOT EXISTS archives (
+
+
+
+
+
+
 
 
 
@@ -25,7 +37,19 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   reference TEXT,
+
+
+
+
+
+
 
 
 
@@ -37,7 +61,19 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   destinataire TEXT,
+
+
+
+
+
+
 
 
 
@@ -49,7 +85,19 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   etat_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -61,7 +109,19 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   date_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -73,7 +133,19 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   poids_kg REAL,
+
+
+
+
+
+
 
 
 
@@ -85,7 +157,19 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   mode TEXT,
+
+
+
+
+
+
 
 
 
@@ -97,13 +181,31 @@ CREATE TABLE IF NOT EXISTS archives (
 
 
 
+
+
+
+
+
+
   synced INTEGER DEFAULT 0
 
 
 
 
 
+
+
+
+
+
+
 );
+
+
+
+
+
+
 
 
 

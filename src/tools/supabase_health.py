@@ -77,7 +77,19 @@ def check_supabase_health(timeout_s: float = 3.0) -> HealthResult:
 
 
 
+
+
+
+
+
+
     Politique:
+
+
+
+
+
+
 
 
 
@@ -89,13 +101,31 @@ def check_supabase_health(timeout_s: float = 3.0) -> HealthResult:
 
 
 
+
+
+
+
+
+
       - Si exception mais message auth/rà©seau ambigà¼ -> DEGRADED (latence/erreurs transitoires)
 
 
 
 
 
+
+
+
+
+
+
       - Si nette erreur (DNS, connexion refusà©e, 40x rà©pà©tà©) -> OFFLINE
+
+
+
+
+
+
 
 
 

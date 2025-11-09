@@ -4,7 +4,19 @@
 
 
 
+
+
+
+
+
+
 Repository for interacting with the local SQLite database.
+
+
+
+
+
+
 
 
 
@@ -30,7 +42,19 @@ class LocalRepository:
 
 
 
+
+
+
+
+
+
     Repository for local data operations using SQLite.
+
+
+
+
+
+
 
 
 
@@ -62,7 +86,19 @@ class LocalRepository:
 
 
 
+
+
+
+
+
+
         Retrieves all 'envois' from the local SQLite database.
+
+
+
+
+
+
 
 
 
@@ -101,7 +137,19 @@ class LocalRepository:
 
 
 
+
+
+
+
+
+
         Retrieves a single 'envoi' by its ID from the local database.
+
+
+
+
+
+
 
 
 
@@ -138,7 +186,19 @@ class LocalRepository:
 
 
 
+
+
+
+
+
+
         Creates a new envoi record in the local database.
+
+
+
+
+
+
 
 
 
@@ -179,7 +239,19 @@ class LocalRepository:
 
 
 
+
+
+
+
+
+
         Updates an existing envoi record in the local database.
+
+
+
+
+
+
 
 
 
@@ -228,7 +300,19 @@ class LocalRepository:
 
 
 
+
+
+
+
+
+
         Deletes an envoi record from the local database.
+
+
+
+
+
+
 
 
 

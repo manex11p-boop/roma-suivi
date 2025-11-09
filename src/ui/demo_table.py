@@ -4,13 +4,31 @@
 
 
 
+
+
+
+
+
+
 demo_table.py — Petit écran de test pour voir les couleurs (RowColorDelegate)
 
 
 
 
 
+
+
+
+
+
+
 Exécution:  py -m src.ui.demo_table
+
+
+
+
+
+
 
 
 

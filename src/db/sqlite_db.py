@@ -42,7 +42,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
     CREATE TABLE IF NOT EXISTS envois (
+
+
+
+
+
+
 
 
 
@@ -54,7 +66,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         type TEXT,
+
+
+
+
+
+
 
 
 
@@ -66,7 +90,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         description TEXT,
+
+
+
+
+
+
 
 
 
@@ -78,7 +114,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         destinataire TEXT,
+
+
+
+
+
+
 
 
 
@@ -90,7 +138,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         date_envoi TEXT,
+
+
+
+
+
+
 
 
 
@@ -102,7 +162,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         quantite_prevue REAL,
+
+
+
+
+
+
 
 
 
@@ -114,7 +186,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         ecart REAL,
+
+
+
+
+
+
 
 
 
@@ -126,7 +210,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         date_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -138,7 +234,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         etat_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -150,7 +258,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         poids_kg REAL,
+
+
+
+
+
+
 
 
 
@@ -162,7 +282,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         transporteur TEXT,
+
+
+
+
+
+
 
 
 
@@ -174,7 +306,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         cout_transport REAL,
+
+
+
+
+
+
 
 
 
@@ -186,13 +330,31 @@ def migrate():
 
 
 
+
+
+
+
+
+
         created_at TEXT,
 
 
 
 
 
+
+
+
+
+
+
         updated_at REAL
+
+
+
+
+
+
 
 
 
@@ -256,7 +418,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
     CREATE TABLE IF NOT EXISTS outbox (
+
+
+
+
+
+
 
 
 
@@ -268,7 +442,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         op TEXT NOT NULL,
+
+
+
+
+
+
 
 
 
@@ -280,7 +466,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         payload TEXT,
+
+
+
+
+
+
 
 
 
@@ -292,7 +490,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         last_error TEXT,
+
+
+
+
+
+
 
 
 
@@ -304,7 +514,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         status TEXT NOT NULL DEFAULT 'queued',
+
+
+
+
+
+
 
 
 
@@ -316,13 +538,31 @@ def migrate():
 
 
 
+
+
+
+
+
+
         updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
 
 
 
 
 
+
+
+
+
+
+
         retries INTEGER NOT NULL DEFAULT 0
+
+
+
+
+
+
 
 
 
@@ -373,7 +613,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
     CREATE TABLE IF NOT EXISTS archives (
+
+
+
+
+
+
 
 
 
@@ -385,7 +637,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         reference TEXT,
+
+
+
+
+
+
 
 
 
@@ -397,7 +661,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         destinataire TEXT,
+
+
+
+
+
+
 
 
 
@@ -409,7 +685,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         etat_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -421,7 +709,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         date_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -433,7 +733,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         poids REAL,
+
+
+
+
+
+
 
 
 
@@ -445,7 +757,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         mode TEXT,
+
+
+
+
+
+
 
 
 
@@ -457,7 +781,19 @@ def migrate():
 
 
 
+
+
+
+
+
+
         synced INTEGER DEFAULT 0
+
+
+
+
+
+
 
 
 

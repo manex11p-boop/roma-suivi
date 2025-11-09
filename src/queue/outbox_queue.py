@@ -21,13 +21,31 @@ def enqueue_envoi(payload: dict):
 
 
 
+
+
+
+
+
+
         INSERT INTO outbox (op, payload_json, table_name, status, created_at, updated_at, retries)
 
 
 
 
 
+
+
+
+
+
+
         VALUES (?, ?, ?, 'queued', ?, ?, 0)
+
+
+
+
+
+
 
 
 

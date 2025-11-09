@@ -62,7 +62,19 @@ def list_archives(
 
 
 
+
+
+
+
+
+
         SELECT
+
+
+
+
+
+
 
 
 
@@ -74,7 +86,19 @@ def list_archives(
 
 
 
+
+
+
+
+
+
           date_envoi, date_reception, date_archivage,
+
+
+
+
+
+
 
 
 
@@ -86,7 +110,19 @@ def list_archives(
 
 
 
+
+
+
+
+
+
           IFNULL(synced,0) AS synced
+
+
+
+
+
+
 
 
 
@@ -98,7 +134,19 @@ def list_archives(
 
 
 
+
+
+
+
+
+
         WHERE {where_clause}
+
+
+
+
+
+
 
 
 
@@ -110,7 +158,19 @@ def list_archives(
 
 
 
+
+
+
+
+
+
         LIMIT ? OFFSET ?
+
+
+
+
+
+
 
 
 

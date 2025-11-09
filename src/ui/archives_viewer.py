@@ -111,7 +111,19 @@ class ArchivesViewer(QDialog):
 
 
 
+
+
+
+
+
+
         SELECT {",".join(COLUMNS)}
+
+
+
+
+
+
 
 
 
@@ -123,7 +135,19 @@ class ArchivesViewer(QDialog):
 
 
 
+
+
+
+
+
+
         WHERE (reference LIKE ? OR expediteur LIKE ? OR destinataire LIKE ? OR transporteur LIKE ?)
+
+
+
+
+
+
 
 
 
@@ -135,7 +159,19 @@ class ArchivesViewer(QDialog):
 
 
 
+
+
+
+
+
+
         ORDER BY date_archivage DESC, id DESC
+
+
+
+
+
+
 
 
 

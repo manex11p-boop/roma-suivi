@@ -4,7 +4,25 @@
 
 
 
+
+
+
+
+
+
 Service Supabase simplifià© avec normalisation des colonnes.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -22,7 +40,19 @@ Objectif: à‰crire uniquement les colonnes qui existent dans public.envois
 
 
 
+
+
+
+
+
+
 avec mapping des alias (quantite_prevue †’ qte_prevue, etc.)
+
+
+
+
+
+
 
 
 
@@ -121,7 +151,25 @@ def _normalize_payload(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
     Normalize payload: map aliases and keep only valid columns.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -139,7 +187,25 @@ def _normalize_payload(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
         row: Raw payload with mixed column names
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -157,7 +223,19 @@ def _normalize_payload(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
         Normalized payload with canonical column names only
+
+
+
+
+
+
 
 
 
@@ -201,7 +279,25 @@ def upsert_envoi(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
     Upsert an envoi to Supabase with normalized columns.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -219,7 +315,25 @@ def upsert_envoi(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
         row: Envoi data (mixed column names accepted)
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -237,7 +351,19 @@ def upsert_envoi(row: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
         {"status": "OK", "count": int, "ids": [str]}
+
+
+
+
+
+
 
 
 
@@ -291,7 +417,25 @@ def mark_envoi_recu(
 
 
 
+
+
+
+
+
+
     Mark an envoi as received with reception details.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -309,7 +453,19 @@ def mark_envoi_recu(
 
 
 
+
+
+
+
+
+
         row_id: Envoi ID (UUID)
+
+
+
+
+
+
 
 
 
@@ -321,13 +477,31 @@ def mark_envoi_recu(
 
 
 
+
+
+
+
+
+
         etat: Reception state (default "Conforme")
 
 
 
 
 
+
+
+
+
+
+
         receptionnaire: Person who received (optional)
+
+
+
+
+
+
 
 
 
@@ -345,13 +519,37 @@ def mark_envoi_recu(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Returns:
 
 
 
 
 
+
+
+
+
+
+
         {"status": "OK", "updated": int}
+
+
+
+
+
+
 
 
 
@@ -399,7 +597,25 @@ def get_envoi(row_id: str) -> Optional[Dict[str, Any]]:
 
 
 
+
+
+
+
+
+
     Get a single envoi by ID.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -417,7 +633,25 @@ def get_envoi(row_id: str) -> Optional[Dict[str, Any]]:
 
 
 
+
+
+
+
+
+
         row_id: Envoi ID (UUID)
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -435,7 +669,19 @@ def get_envoi(row_id: str) -> Optional[Dict[str, Any]]:
 
 
 
+
+
+
+
+
+
         Envoi data or None if not found
+
+
+
+
+
+
 
 
 
@@ -475,7 +721,25 @@ def list_envois(limit: int = 100) -> list:
 
 
 
+
+
+
+
+
+
     List recent envois.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -493,7 +757,25 @@ def list_envois(limit: int = 100) -> list:
 
 
 
+
+
+
+
+
+
         limit: Max number of rows
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -511,7 +793,19 @@ def list_envois(limit: int = 100) -> list:
 
 
 
+
+
+
+
+
+
         List of envoi dicts
+
+
+
+
+
+
 
 
 

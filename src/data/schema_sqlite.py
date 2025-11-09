@@ -4,13 +4,31 @@
 
 
 
+
+
+
+
+
+
 schema_sqlite.py — Schéma SQLite local pour ROMA suivi
 
 
 
 
 
+
+
+
+
+
+
 Exécution: py -m src.data.schema_sqlite
+
+
+
+
+
+
 
 
 
@@ -28,7 +46,7 @@ from pathlib import Path
 from src.config import db_file
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 SQL_CREATE_TABLES = [
@@ -40,7 +58,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
         CREATE TABLE IF NOT EXISTS envois (
+
+
+
+
+
+
 
 
 
@@ -52,7 +82,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             type              TEXT,
+
+
+
+
+
+
 
 
 
@@ -64,7 +106,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             expediteur        TEXT,
+
+
+
+
+
+
 
 
 
@@ -76,7 +130,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             adresse           TEXT,
+
+
+
+
+
+
 
 
 
@@ -88,19 +154,43 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             statut            TEXT NOT NULL DEFAULT 'Nouveau',
 
 
 
 
 
-            quantite_prevue   REAL,
 
 
 
 
 
-            quantite_recue    REAL,
+
+            qte_prevue   REAL,
+
+
+
+
+
+
+
+
+
+
+
+            qte_recue    REAL,
+
+
+
+
+
+
 
 
 
@@ -112,7 +202,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             receptionnaire    TEXT,
+
+
+
+
+
+
 
 
 
@@ -124,7 +226,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             commentaire_reception TEXT,
+
+
+
+
+
+
 
 
 
@@ -136,7 +250,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             date_prevue       TEXT,
+
+
+
+
+
+
 
 
 
@@ -148,7 +274,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             transporteur      TEXT,
+
+
+
+
+
+
 
 
 
@@ -160,7 +298,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             cout_transport    REAL,
+
+
+
+
+
+
 
 
 
@@ -172,7 +322,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             created_at        TEXT DEFAULT (datetime('now')),
+
+
+
+
+
+
 
 
 
@@ -184,7 +346,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
         );
+
+
+
+
+
+
 
 
 
@@ -200,7 +374,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
         CREATE TABLE IF NOT EXISTS utilisateurs (
+
+
+
+
+
+
 
 
 
@@ -212,7 +398,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             nom           TEXT NOT NULL,
+
+
+
+
+
+
 
 
 
@@ -224,7 +422,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             email         TEXT,
+
+
+
+
+
+
 
 
 
@@ -236,7 +446,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             actif         INTEGER NOT NULL DEFAULT 1,
+
+
+
+
+
+
 
 
 
@@ -248,13 +470,31 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             updated_at    TEXT
 
 
 
 
 
+
+
+
+
+
+
         );
+
+
+
+
+
+
 
 
 
@@ -270,7 +510,19 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
         CREATE TABLE IF NOT EXISTS meta (
+
+
+
+
+
+
 
 
 
@@ -282,13 +534,31 @@ SQL_CREATE_TABLES = [
 
 
 
+
+
+
+
+
+
             value TEXT
 
 
 
 
 
+
+
+
+
+
+
         );
+
+
+
+
+
+
 
 
 

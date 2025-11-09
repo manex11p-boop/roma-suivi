@@ -4,7 +4,19 @@
 
 
 
+
+
+
+
+
+
 Pydantic models for the application's data structures.
+
+
+
+
+
+
 
 
 
@@ -26,7 +38,19 @@ class Envoi(BaseModel):
 
 
 
+
+
+
+
+
+
     Represents a single shipment (envoi).
+
+
+
+
+
+
 
 
 

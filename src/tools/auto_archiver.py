@@ -24,13 +24,31 @@ def run_auto_archive(dry_run: bool = False) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
     Dà©place (copie†’suppression) les envois Clà´turà©+Conforme à¢gà©s de >=3j de la DB active vers archives.db.
 
 
 
 
 
+
+
+
+
+
+
     Opà©ration atomique : dà©bute par une transaction, insà¨re dans archives, puis supprime les mêmes IDs de la table active.
+
+
+
+
+
+
 
 
 
@@ -88,7 +106,19 @@ def run_auto_archive(dry_run: bool = False) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
         SELECT
+
+
+
+
+
+
 
 
 
@@ -100,7 +130,19 @@ def run_auto_archive(dry_run: bool = False) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
           date_envoi, date_reception, poids_kg, transporteur, mode, cout_transport,
+
+
+
+
+
+
 
 
 
@@ -112,7 +154,19 @@ def run_auto_archive(dry_run: bool = False) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
         FROM {active_table}
+
+
+
+
+
+
 
 
 
@@ -124,13 +178,31 @@ def run_auto_archive(dry_run: bool = False) -> Dict[str, Any]:
 
 
 
+
+
+
+
+
+
           AND LOWER(COALESCE(etat_reception,''))='conforme'
 
 
 
 
 
+
+
+
+
+
+
           AND (julianday('now') - julianday(COALESCE(date_reception, date_envoi, created_at))) >= ?
+
+
+
+
+
+
 
 
 

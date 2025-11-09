@@ -17,7 +17,19 @@ class SyncManager:
 
 
 
+
+
+
+
+
+
     Orchestrates the synchronization of data between the local and remote repositories.
+
+
+
+
+
+
 
 
 
@@ -40,7 +52,19 @@ class SyncManager:
 
 
 
+
+
+
+
+
+
         Performs a full two-way synchronization:
+
+
+
+
+
+
 
 
 
@@ -52,7 +76,19 @@ class SyncManager:
 
 
 
+
+
+
+
+
+
         2. Pulls remote changes to the local database.
+
+
+
+
+
+
 
 
 
@@ -81,7 +117,19 @@ class SyncManager:
 
 
 
+
+
+
+
+
+
         Finds local items that are not on the remote or are newer, and pushes them.
+
+
+
+
+
+
 
 
 
@@ -128,7 +176,19 @@ class SyncManager:
 
 
 
+
+
+
+
+
+
         Finds remote items that are not on the local db or are newer, and pulls them.
+
+
+
+
+
+
 
 
 
@@ -177,7 +237,19 @@ class SyncManager:
 
 
 
+
+
+
+
+
+
         Provides a summary of the differences between local and remote data.
+
+
+
+
+
+
 
 
 

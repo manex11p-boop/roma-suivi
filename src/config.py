@@ -9,10 +9,15 @@ from dotenv import dotenv_values, load_dotenv
 
 SYNC_INTERVAL_SEC = 120
 
+
 # Centralized development paths
+
 DB_PATH = Path("data/dev/envois.db")
+
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
 LOG_DIR = Path("logs")
+
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -43,7 +48,19 @@ def db_file() -> Path:
 
 
 
+
+
+
+
+
+
     If SQLITE_PATH points to a .py by mistake, fallback to 'roma.db'.
+
+
+
+
+
+
 
 
 
@@ -129,7 +146,25 @@ def assert_supabase_env() -> bool:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Checks SUPABASE_URL format (no trailing slash, correct host), trims spaces,
+
+
+
+
+
+
 
 
 
@@ -141,7 +176,19 @@ def assert_supabase_env() -> bool:
 
 
 
+
+
+
+
+
+
     returns True if the env looks OK, False otherwise.
+
+
+
+
+
+
 
 
 
@@ -190,11 +237,17 @@ def assert_supabase_env() -> bool:
     else:
 
         # Prefer centralized dev path
+
         try:
+
             DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
             return DB_PATH
+
         except Exception:
+
             pass
+
         url2 = url.strip().rstrip("/")
 
         if url != url2:

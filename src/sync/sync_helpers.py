@@ -4,7 +4,25 @@
 
 
 
+
+
+
+
+
+
 Helper pour marquer automatiquement synced=0 lors des opà©rations SQLite.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -22,7 +40,25 @@ Usage dans l'app:
 
 
 
+
+
+
+
+
+
     from src.sync.sync_helpers import mark_for_sync, get_device_id
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -40,7 +76,25 @@ Usage dans l'app:
 
 
 
+
+
+
+
+
+
     mark_for_sync(conn, envoi_id)
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -58,7 +112,25 @@ Usage dans l'app:
 
 
 
+
+
+
+
+
+
     mark_for_sync(conn, envoi_id)
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -76,7 +148,19 @@ Usage dans l'app:
 
 
 
+
+
+
+
+
+
     soft_delete(conn, envoi_id)
+
+
+
+
+
+
 
 
 
@@ -118,7 +202,25 @@ def mark_for_sync(conn: sqlite3.Connection, envoi_id: str):
 
 
 
+
+
+
+
+
+
     Marque un envoi comme non synchronisà© (synced=0, updated_at=now).
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -136,13 +238,31 @@ def mark_for_sync(conn: sqlite3.Connection, envoi_id: str):
 
 
 
+
+
+
+
+
+
         conn: Connexion SQLite
 
 
 
 
 
+
+
+
+
+
+
         envoi_id: ID de l'envoi à  marquer
+
+
+
+
+
+
 
 
 
@@ -163,7 +283,25 @@ def soft_delete(conn: sqlite3.Connection, envoi_id: str):
 
 
 
+
+
+
+
+
+
     Suppression logique d'un envoi (deleted_at=now, synced=0).
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -181,13 +319,31 @@ def soft_delete(conn: sqlite3.Connection, envoi_id: str):
 
 
 
+
+
+
+
+
+
         conn: Connexion SQLite
 
 
 
 
 
+
+
+
+
+
+
         envoi_id: ID de l'envoi à  supprimer
+
+
+
+
+
+
 
 
 
@@ -210,7 +366,25 @@ def create_with_sync(conn: sqlite3.Connection, envoi_data: dict) -> str:
 
 
 
+
+
+
+
+
+
     Crà©e un envoi et le marque automatiquement synced=0.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -228,7 +402,19 @@ def create_with_sync(conn: sqlite3.Connection, envoi_data: dict) -> str:
 
 
 
+
+
+
+
+
+
         conn: Connexion SQLite
+
+
+
+
+
+
 
 
 
@@ -246,13 +432,37 @@ def create_with_sync(conn: sqlite3.Connection, envoi_data: dict) -> str:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Returns:
 
 
 
 
 
+
+
+
+
+
+
         L'ID de l'envoi crà©à©
+
+
+
+
+
+
 
 
 
@@ -288,7 +498,25 @@ def update_with_sync(conn: sqlite3.Connection, envoi_id: str, updates: dict):
 
 
 
+
+
+
+
+
+
     Met à  jour un envoi et le marque automatiquement synced=0.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -306,7 +534,19 @@ def update_with_sync(conn: sqlite3.Connection, envoi_id: str, updates: dict):
 
 
 
+
+
+
+
+
+
         conn: Connexion SQLite
+
+
+
+
+
+
 
 
 
@@ -318,7 +558,19 @@ def update_with_sync(conn: sqlite3.Connection, envoi_id: str, updates: dict):
 
 
 
+
+
+
+
+
+
         updates: Dict avec les champs à  mettre à  jour
+
+
+
+
+
+
 
 
 

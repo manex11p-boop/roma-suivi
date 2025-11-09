@@ -1,3 +1,9 @@
-class RemovedInPyjwt3Warning(DeprecationWarning):
-
-    pass
+class RemovedInPyjwt3Warning(DeprecationWarning):
+
+
+
+
+
+    pass
+
+

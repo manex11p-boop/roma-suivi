@@ -4,7 +4,25 @@
 
 
 
+
+
+
+
+
+
 Supabase sync module pour table public.envois.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -22,7 +40,19 @@ Fournit des fonctions pour:
 
 
 
+
+
+
+
+
+
 - Sauvegarder un envoi avec toutes les colonnes correctes
+
+
+
+
+
+
 
 
 
@@ -34,7 +64,19 @@ Fournit des fonctions pour:
 
 
 
+
+
+
+
+
+
 - Normalisation des types (empty string †’ None, numerics validation)
+
+
+
+
+
+
 
 
 
@@ -52,7 +94,25 @@ Fournit des fonctions pour:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 Ground truth: Colonnes exactes de public.envois:
+
+
+
+
+
+
 
 
 
@@ -64,7 +124,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - date_envoi (date)
+
+
+
+
+
+
 
 
 
@@ -76,7 +148,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - qte_prev (numeric)
+
+
+
+
+
+
 
 
 
@@ -88,7 +172,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - ecart (numeric) - calculà©: ABS(qte_prev - qte_recue)
+
+
+
+
+
+
 
 
 
@@ -100,7 +196,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - receptionnaire (text)
+
+
+
+
+
+
 
 
 
@@ -112,7 +220,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - etat_reception (text)
+
+
+
+
+
+
 
 
 
@@ -124,7 +244,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - date_prevue (date)
+
+
+
+
+
+
 
 
 
@@ -136,7 +268,19 @@ Ground truth: Colonnes exactes de public.envois:
 
 
 
+
+
+
+
+
+
 - transporteur (text)
+
+
+
+
+
+
 
 
 
@@ -240,13 +384,31 @@ def _normalize_number(value: Any) -> Optional[float]:
 
 
 
+
+
+
+
+
+
     Convertit une valeur en float, ou None si vide/invalide.
 
 
 
 
 
+
+
+
+
+
+
     Log un WARNING si conversion de "" †’ None.
+
+
+
+
+
+
 
 
 
@@ -284,7 +446,19 @@ def _normalize_int(value: Any) -> Optional[int]:
 
 
 
+
+
+
+
+
+
     Convertit une valeur en int, ou None si vide/invalide.
+
+
+
+
+
+
 
 
 
@@ -314,13 +488,31 @@ def _normalize_date(value: Any) -> Optional[str]:
 
 
 
+
+
+
+
+
+
     Normalise une date (accepte ISO string, datetime, etc).
 
 
 
 
 
+
+
+
+
+
+
     Retourne str ISO ou None.
+
+
+
+
+
+
 
 
 
@@ -388,7 +580,25 @@ def check_health_verbose() -> dict:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Returns a dict with keys: url_ok, key_ok, rls_ok, table_ok, status, message.
+
+
+
+
+
+
 
 
 
@@ -521,13 +731,31 @@ def _compute_ecart(qte_prev: Any, qte_recue: Any) -> Optional[Decimal]:
 
 
 
+
+
+
+
+
+
     Calcule |qte_prev - qte_recue|.
 
 
 
 
 
+
+
+
+
+
+
     Retourne None si l'un des deux est None.
+
+
+
+
+
+
 
 
 
@@ -553,13 +781,31 @@ def _compute_delai(date_envoi: Any, date_reception: Any) -> Optional[int]:
 
 
 
+
+
+
+
+
+
     Calcule le dà©lai en heures (ceil) entre date_envoi et date_reception.
 
 
 
 
 
+
+
+
+
+
+
     Retourne None si l'une des dates est None.
+
+
+
+
+
+
 
 
 
@@ -599,7 +845,25 @@ def save_envoi_to_supabase(envoi: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
     Sauvegarde (upsert) un envoi dans public.envois avec toutes les colonnes.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -617,7 +881,25 @@ def save_envoi_to_supabase(envoi: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
         envoi: Dictionnaire avec les donnà©es de l'envoi (peut avoir des noms de colonnes locaux)
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -635,7 +917,19 @@ def save_envoi_to_supabase(envoi: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
         - id †’ uuid
+
+
+
+
+
+
 
 
 
@@ -647,13 +941,31 @@ def save_envoi_to_supabase(envoi: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
         - quantite_receptionnee / qte_recue †’ qte_recue
 
 
 
 
 
+
+
+
+
+
+
         - poids_kg / poids †’ poids
+
+
+
+
+
+
 
 
 
@@ -671,13 +983,37 @@ def save_envoi_to_supabase(envoi: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Raises:
 
 
 
 
 
+
+
+
+
+
+
         RuntimeError: Si Supabase retourne une erreur
+
+
+
+
+
+
 
 
 
@@ -826,7 +1162,25 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
     Marque un envoi comme reà§u en mettant à  jour les champs de rà©ception.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -844,13 +1198,31 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
     - ecart = qte_recue - qte_prevue (si qte_prevue NULL †’ ecart = qte_recue)
 
 
 
 
 
+
+
+
+
+
+
     - statut = "Clà´turà©" si qte_recue == qte_prevue ET qte_prevue non NULL, sinon "Action requise"
+
+
+
+
+
+
 
 
 
@@ -868,7 +1240,25 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Args:
+
+
+
+
+
+
 
 
 
@@ -880,7 +1270,19 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
         reception: Dictionnaire contenant:
+
+
+
+
+
+
 
 
 
@@ -892,7 +1294,19 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
             - date_reception
+
+
+
+
+
+
 
 
 
@@ -904,7 +1318,19 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
             - commentaire_reception (optionnel)
+
+
+
+
+
+
 
 
 
@@ -922,13 +1348,37 @@ def mark_envoi_received(envoi_id: str, reception: Dict[str, Any]) -> None:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Raises:
 
 
 
 
 
+
+
+
+
+
+
         RuntimeError: Si l'envoi n'existe pas ou Supabase erreur
+
+
+
+
+
+
 
 
 

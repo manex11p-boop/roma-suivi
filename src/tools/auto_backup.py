@@ -67,13 +67,31 @@ def trigger_backup_async() -> bool:
 
 
 
+
+
+
+
+
+
     Lance 'backup_project.py' en sous-processus non bloquant.
 
 
 
 
 
+
+
+
+
+
+
     Retourne True si dà©clenchà©, False si ignorà© (trop rà©cent).
+
+
+
+
+
+
 
 
 

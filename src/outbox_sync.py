@@ -52,7 +52,19 @@ def fetch_batch():
 
 
 
+
+
+
+
+
+
       SELECT * FROM outbox
+
+
+
+
+
+
 
 
 
@@ -64,7 +76,19 @@ def fetch_batch():
 
 
 
+
+
+
+
+
+
       ORDER BY id ASC LIMIT ?
+
+
+
+
+
+
 
 
 
@@ -136,7 +160,19 @@ def mark_failed(id_, err, retries):
 
 
 
+
+
+
+
+
+
       UPDATE outbox
+
+
+
+
+
+
 
 
 
@@ -148,7 +184,19 @@ def mark_failed(id_, err, retries):
 
 
 
+
+
+
+
+
+
       WHERE id=?
+
+
+
+
+
+
 
 
 

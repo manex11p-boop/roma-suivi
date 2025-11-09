@@ -10,13 +10,37 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 Provides `apply_permissions(win, user_level)` implementing the exact RBAC matrix
 
 
 
 
 
+
+
+
+
+
+
 required by the user. The implementation is minimal and defensive: missing
+
+
+
+
+
+
 
 
 
@@ -34,7 +58,25 @@ widgets are ignored so the helper can be used across duplicated UIs.
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 Roles (numbers):
+
+
+
+
+
+
 
 
 
@@ -46,13 +88,31 @@ Roles (numbers):
 
 
 
+
+
+
+
+
+
  - 2 = direction
 
 
 
 
 
+
+
+
+
+
+
  - 3 = cadre
+
+
+
+
+
+
 
 
 
@@ -70,7 +130,25 @@ Roles (numbers):
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 Important Cadre rule (verbatim from the requirement):
+
+
+
+
+
+
 
 
 
@@ -82,7 +160,19 @@ Important Cadre rule (verbatim from the requirement):
 
 
 
+
+
+
+
+
+
  seulement niveau 4 operateur , et il a pas acces a loglet tableau de bord ni
+
+
+
+
+
+
 
 
 
@@ -100,7 +190,25 @@ Important Cadre rule (verbatim from the requirement):
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 This helper implements that exactly: cadre can create/update users but the
+
+
+
+
+
+
 
 
 
@@ -112,7 +220,19 @@ user-level widget (`u_lvl`) is restricted to a single choice '4 - Opà©rateurs'
 
 
 
+
+
+
+
+
+
 and disabled. Cadre does not see dashboard/statistics tabs (hidden).
+
+
+
+
+
+
 
 
 
@@ -148,13 +268,37 @@ def apply_permissions(win: Any, user_level: Any) -> None:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     The helper is defensive: it uses getattr and ignores missing widgets so it
 
 
 
 
 
+
+
+
+
+
+
     can be called on different windows with varying widget sets.
+
+
+
+
+
+
 
 
 

@@ -7,7 +7,25 @@
 
 
 
+
+
+
+
+
+
 Service de synchronisation bidirectionnelle entre SQLite local et Supabase.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -25,7 +43,19 @@ Fonctionnalità©s:
 
 
 
+
+
+
+
+
+
 - Push: envoie les lignes locales non synchronisà©es (synced=0) vers Supabase
+
+
+
+
+
+
 
 
 
@@ -37,7 +67,19 @@ Fonctionnalità©s:
 
 
 
+
+
+
+
+
+
 - Soft delete: gà¨re deleted_at pour suppression logique
+
+
+
+
+
+
 
 
 
@@ -49,7 +91,19 @@ Fonctionnalità©s:
 
 
 
+
+
+
+
+
+
 - Thread automatique: tourne en background avec dà©tection connectività©
+
+
+
+
+
+
 
 
 
@@ -121,7 +175,19 @@ def ensure_columns():
 
 
 
+
+
+
+
+
+
     Ajoute les colonnes de tracking si elles n'existent pas:
+
+
+
+
+
+
 
 
 
@@ -133,7 +199,19 @@ def ensure_columns():
 
 
 
+
+
+
+
+
+
     - updated_at: epoch seconds de la dernià¨re modification
+
+
+
+
+
+
 
 
 
@@ -145,7 +223,19 @@ def ensure_columns():
 
 
 
+
+
+
+
+
+
     - device_id: UUID du device ayant modifià© la ligne
+
+
+
+
+
+
 
 
 
@@ -195,13 +285,31 @@ def get_device_id() -> str:
 
 
 
+
+
+
+
+
+
     Rà©cupà¨re ou gà©nà¨re un UUID unique par device.
 
 
 
 
 
+
+
+
+
+
+
     Persistà© dans .device_id à  la racine du workspace.
+
+
+
+
+
+
 
 
 
@@ -232,45 +340,21 @@ DEVICE_ID = get_device_id()
 
 # Colonnes locales à  synchroniser (mapping vers Supabase public.envois)
 
+# Note: Utilise qte_prevue/qte_recue (colonnes normalisées)
 
-# Note: Utilise qte_prevue/qte_recue (colonnes normalisà©es)
-
+# ATTENTION: Ne sélectionner que les colonnes qui existent réellement dans la DB
 
 PUSH_COLS = """
 
-
-
-
-
 id, reference, type, description, expediteur, destinataire, statut, etat_reception,
 
-
-
-
-
-date_envoi, date_reception, poids, transporteur, mode, cout,
-
-
-
-
+date_envoi, date_reception, poids_kg, transporteur,
 
 device_id, updated_at, deleted_at,
 
-
-
-
-
-qte_prevue, qte_recue, ecart, delai_calcule, receptionnaire,
-
-
-
-
+quantite_prevue, quantite_recue, ecart, receptionnaire,
 
 commentaire_reception, date_prevue
-
-
-
-
 
 """
 
@@ -312,13 +396,31 @@ def push_batch(rows: list[dict[str, Any]]) -> int:
 
 
 
+
+
+
+
+
+
     Pousse un batch de lignes vers Supabase (upsert) en utilisant save_envoi_to_supabase().
 
 
 
 
 
+
+
+
+
+
+
     Si deleted_at est non NULL, la ligne est quand même poussà©e (soft delete).
+
+
+
+
+
+
 
 
 
@@ -389,7 +491,19 @@ def apply_remote(rows: list[dict[str, Any]]) -> int:
 
 
 
+
+
+
+
+
+
     Applique les modifications distantes localement (upsert).
+
+
+
+
+
+
 
 
 
@@ -401,7 +515,19 @@ def apply_remote(rows: list[dict[str, Any]]) -> int:
 
 
 
+
+
+
+
+
+
     Marque les lignes comme synced=1.
+
+
+
+
+
+
 
 
 
@@ -497,7 +623,19 @@ def pull_remote_since() -> int:
 
 
 
+
+
+
+
+
+
     Pull les modifications distantes depuis le dernier pull.
+
+
+
+
+
+
 
 
 
@@ -509,7 +647,19 @@ def pull_remote_since() -> int:
 
 
 
+
+
+
+
+
+
     Lit depuis public.envois (PAS envois_vue) avec colonnes Supabase exactes.
+
+
+
+
+
+
 
 
 
@@ -575,7 +725,25 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
     Service de synchronisation bidirectionnelle.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -593,7 +761,19 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
         sync = OnlineSync(interval=10)
+
+
+
+
+
+
 
 
 
@@ -605,7 +785,19 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
         sync.start_background(is_online_callable)  # Sync auto
+
+
+
+
+
+
 
 
 
@@ -620,13 +812,31 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
         Args:
 
 
 
 
 
+
+
+
+
+
+
             interval: Intervalle en secondes entre les syncs automatiques
+
+
+
+
+
+
 
 
 
@@ -647,7 +857,25 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
         Effectue une synchronisation complà¨te (push + pull).
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -665,7 +893,19 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
             {"pushed": int, "pulled": int}
+
+
+
+
+
+
 
 
 
@@ -696,7 +936,25 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
         Dà©marre la sync en background (thread daemon).
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -714,7 +972,19 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
             is_online_callable: Fonction retournant bool (True si connectà©)
+
+
+
+
+
+
 
 
 
@@ -732,13 +1002,37 @@ class OnlineSync:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
         Returns:
 
 
 
 
 
+
+
+
+
+
+
             Thread instance
+
+
+
+
+
+
 
 
 

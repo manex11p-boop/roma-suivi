@@ -4,13 +4,31 @@
 
 
 
+
+
+
+
+
+
 DataStore SQLite pour ROMA suivi (local, sans Supabase)
 
 
 
 
 
+
+
+
+
+
+
 Exécution: py -m src.data.datastore_sqlite
+
+
+
+
+
+
 
 
 

@@ -5,13 +5,31 @@ def can_create_user_level(current_level: int, new_level: int) -> bool:
 
 
 
+
+
+
+
+
+
     Vérifie les droits de création d'utilisateur selon le niveau hiérarchique :
 
 
 
 
 
+
+
+
+
+
+
     1=admin, 2=dir, 3=cad, 4=ope
+
+
+
+
+
+
 
 
 
@@ -46,7 +64,25 @@ def requires_admin_for_record(record: dict, action: str) -> bool:
 
 
 
+
+
+
+
+
+
     Decide if the given action requires admin based on the current record values.
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -70,7 +106,25 @@ def requires_admin_for_record(record: dict, action: str) -> bool:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     Rules:
+
+
+
+
+
+
 
 
 
@@ -82,7 +136,19 @@ def requires_admin_for_record(record: dict, action: str) -> bool:
 
 
 
+
+
+
+
+
+
     - Edits after a reception exists: admin-only when ecart != 0 or status is sensitive
+
+
+
+
+
+
 
 
 
@@ -94,7 +160,19 @@ def requires_admin_for_record(record: dict, action: str) -> bool:
 
 
 
+
+
+
+
+
+
     - Default: not admin-only
+
+
+
+
+
+
 
 
 

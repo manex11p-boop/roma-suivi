@@ -13,6 +13,7 @@ LEGACY_MAP = {
     "qte_prevue": "quantite_prevue",
     "qte_recep": "quantite_receptionnee",
     "qte_recue": "quantite_receptionnee",
+    "quantite_recue": "quantite_receptionnee",  # Map new column name to canonical UI name
     "qte_receptionnee": "quantite_receptionnee",
     "poids": "poids_kg",
     "cout": "cout_transport",

@@ -230,6 +230,12 @@ def create_envoi(item: dict):
 
 
 
+
+
+
+
+
+
              VALUES ({','.join(['?']*len(cols))})""",
         values,
     )
@@ -283,13 +289,37 @@ def is_operateur(user) -> bool:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
     UI passes a username string; consider any non-admin/non-empty user as operator.
 
 
 
 
 
+
+
+
+
+
+
     If an object is passed, look at common attributes (role/niveau/username/name).
+
+
+
+
+
+
 
 
 
@@ -660,7 +690,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
             SELECT
+
+
+
+
+
+
 
 
 
@@ -672,7 +714,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               type,
+
+
+
+
+
+
 
 
 
@@ -684,7 +738,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               description,
+
+
+
+
+
+
 
 
 
@@ -696,7 +762,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               destinataire,
+
+
+
+
+
+
 
 
 
@@ -708,7 +786,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               date_envoi,
+
+
+
+
+
+
 
 
 
@@ -720,7 +810,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               COALESCE(qte_prevue, quantite_prevue, 0) AS qte_prevue,
+
+
+
+
+
+
 
 
 
@@ -732,7 +834,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               COALESCE(qte_recue,  quantite_recue,  0) - COALESCE(qte_prevue, quantite_prevue, 0) AS ecart,
+
+
+
+
+
+
 
 
 
@@ -744,7 +858,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               transporteur,
+
+
+
+
+
+
 
 
 
@@ -756,7 +882,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
               COALESCE(cout,       cout_transport,  0) AS cout
+
+
+
+
+
+
 
 
 
@@ -768,7 +906,19 @@ def get_envois():
 
 
 
+
+
+
+
+
+
             ORDER BY id DESC
+
+
+
+
+
+
 
 
 

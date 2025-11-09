@@ -34,27 +34,41 @@ except ImportError:
 
 
 def main():
-    """
+    """Point d'entrée principal qui gère l'authentification et lance l'application."""
 
+    # Créer l'application Qt en premier
 
+    app = main_app.QApplication(sys.argv)
 
+    # Créer l'instance FirebaseManager
 
+    fb = main_app.FirebaseManager()
 
-    Point d'entrée qui délègue l'exécution à la fonction main
+    # Afficher la boîte de dialogue de connexion
 
+    login_dialog = main_app.LoginDialog(fb)
 
+    if login_dialog.exec_() != login_dialog.Accepted:
 
+        # L'utilisateur a annulé la connexion
 
+        return
 
-    de l'application principale.
+    # Récupérer les informations de l'utilisateur connecté
 
+    user_level = login_dialog.user_level
 
+    username = login_dialog.username
 
+    # Créer et afficher la fenêtre principale
 
+    window = main_app.MainWindow(fb, user_level, username)
 
-    """
+    window.show()
 
-    main_app.main()
+    # Lancer la boucle d'événements
+
+    sys.exit(app.exec_())
 
 
 if __name__ == "__main__":
